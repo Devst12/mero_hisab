@@ -218,27 +218,11 @@ function Shell({ children }: { children: ReactNode }) {
   const [noticesOpen, setNoticesOpen] = useState(false);
   const hidden = state.settings.hideAmounts;
   const moreActive = MORE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
-  const unlocked = lock.status === "unlocked";
-  console.log("DBG Shell state snapshot", { addOpen, editing: editing ? editing.id : null, unlocked, noticesOpen });
 
   const openAdd = useCallback((tx: Transaction | null) => {
-    console.log("DBG openAdd", tx ? tx.id : null);
-    window.__dbgSet = true;
     setEditing(tx);
     setAddOpen(true);
-    console.log("DBG openAdd after setters");
-    queueMicrotask(() => console.log("DBG openAdd microtask", JSON.stringify(window.__dbgState)));
-    setTimeout(() => console.log("DBG openAdd timeout fired", JSON.stringify(window.__dbgState)), 0);
   }, []);
-  const dbgRenderKey = `${addOpen}-${editing ? editing.id : "none"}-${unlocked}`;
-  console.log("DBG Shell render", dbgRenderKey);
-  if (typeof window !== "undefined") {
-    window.__dbgState = { addOpen, editing: editing ? editing.id : null, unlocked };
-    (window as unknown as Record<string, unknown>).__dbg = { addOpen, editing, unlocked };
-  }
-  useEffect(() => {
-    console.log("DBG Shell committed", dbgRenderKey);
-  });
 
   // Any page can ask for the sheet to open (new entry or editing a transaction).
   useEffect(() => {

@@ -58,11 +58,9 @@ export default function DashboardPage() {
 
   // Both add and edit are handled by the sheet owned by the shell, so only one sheet is ever mounted.
   const openNew = () => {
-    console.log("DBG openNew fired");
     openQuickAdd(null);
   };
   const openEdit = (tx: Transaction) => {
-    console.log("DBG openEdit", tx.id, typeof requestEdit);
     requestEdit(tx);
   };
 

@@ -17,7 +17,6 @@ import {
   verifyFingerprint,
   type LockConfig,
 } from "@/lib/applock";
-import { cn } from "@/lib/cn";
 import { getDevice } from "@/lib/sync";
 import { ConfirmDialog } from "./ui";
 
@@ -56,11 +55,7 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     const stored = readLockConfig();
     configRef.current = stored;
     setConfig(stored);
-    console.log("DBG lock initial read", stored ? "locked" : "off");
     setStatus(stored ? "locked" : "off");
-    setTimeout(() => {
-      console.log("DBG lock 500ms later", JSON.stringify((window as unknown as Record<string, unknown>).__dbgLock));
-    }, 500);
   }, []);
 
   // Lock again after the app has been out of sight for a while, or when the page
@@ -174,10 +169,6 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     () => ({ status, config, busy, error, unrecognised, enable, disable, unlock, erase }),
     [status, config, busy, error, unrecognised, enable, disable, unlock, erase],
   );
-  if (typeof window !== "undefined") {
-    (window as unknown as Record<string, unknown>).__dbgLock = { status, busy, error, unrecognised };
-  }
-
   return <AppLockContext.Provider value={value}>{children}</AppLockContext.Provider>;
 }
 
@@ -192,10 +183,8 @@ export function useAppLock(): AppLockValue {
 /** Neutral screen shown for the instant before the lock state is known. Carries no ledger data. */
 export function LockSplash() {
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-paper" aria-busy="true" aria-label="Opening Hisab">
-      <span className="np flex h-12 w-12 items-center justify-center rounded-2xl bg-sidebar text-xl leading-none font-bold text-cream">
-        हि
-      </span>
+    <div className="flex min-h-[100dvh] items-center justify-center bg-sidebar" aria-busy="true" aria-label="Hisab">
+      <span className="font-display text-3xl font-semibold tracking-tight text-cream">Hisab</span>
     </div>
   );
 }
@@ -216,37 +205,18 @@ export function LockScreen() {
   }, []);
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-sidebar">
-      <div
-        className="pointer-events-none absolute inset-0"
-        aria-hidden="true"
-        style={{
-          background:
-            "radial-gradient(90% 55% at 50% 0%, rgb(217 146 18 / 0.16) 0%, transparent 60%), radial-gradient(100% 60% at 50% 110%, rgb(27 94 79 / 0.55) 0%, transparent 65%)",
-        }}
-      />
-
-      <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
+    <div className="flex min-h-[100dvh] flex-col bg-sidebar">
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-10 px-6 text-center">
         <button
           type="button"
           onClick={() => void unlock()}
           disabled={busy}
           aria-label="Unlock with fingerprint"
-          className="group relative flex h-44 w-44 items-center justify-center rounded-full outline-none transition active:scale-[0.97] disabled:opacity-80"
+          className="group flex min-h-16 items-center justify-center gap-3 rounded-full bg-cream px-7 py-4 text-base font-semibold text-brand-deep shadow-[0_18px_40px_-16px_rgba(0,0,0,0.6)] outline-none transition active:scale-[0.97] disabled:opacity-80"
         >
-          <span aria-hidden="true" className={cn("absolute inset-0 rounded-full bg-brand/35", busy && "animate-[pulse-ring_1.6s_ease-out_infinite]")} />
-          <span aria-hidden="true" className={cn("absolute inset-5 rounded-full bg-brand/45", busy && "animate-[pulse-ring_1.6s_ease-out_0.4s_infinite]")} />
-          <span
-            aria-hidden="true"
-            className="relative flex h-24 w-24 items-center justify-center rounded-full bg-cream shadow-[0_18px_40px_-16px_rgba(0,0,0,0.6)] transition group-hover:scale-[1.03]"
-          >
-            <Fingerprint size={52} weight="duotone" className="text-brand-deep" />
-          </span>
+          <Fingerprint size={24} weight="duotone" aria-hidden="true" />
+          <span>{busy ? "Checking fingerprint…" : "Unlock with fingerprint"}</span>
         </button>
-
-        <p className="font-display mt-8 text-[26px] leading-none font-semibold text-cream">
-          {busy ? "Check your fingerprint" : "Tap to unlock"}
-        </p>
 
         {error ? (
           <p

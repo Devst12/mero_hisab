@@ -435,10 +435,8 @@ export function Sheet({
   footer?: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
-  console.log("DBG Sheet render open=", open, "title=", title);
 
   useEffect(() => {
-    console.log("DBG Sheet effect open=", open);
     if (!open) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";

@@ -59,7 +59,6 @@ export function QuickAddSheet({
 }) {
   const { state, addTransaction, updateTransaction } = useFin();
   const { toast } = useToast();
-  console.log("DBG QuickAddSheet render open=", open, "editing=", editing ? editing.id : null);
 
   const accounts = spendableAccounts(state);
   const allAccounts = state.accounts;
@@ -78,7 +77,6 @@ export function QuickAddSheet({
   const [done, setDone] = useState<DoneInfo | null>(null);
 
   useEffect(() => {
-    console.log("DBG QuickAdd effect open=", open);
     if (!open) return;
     setErrors({});
     setStep("form");
