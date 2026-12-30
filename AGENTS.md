@@ -15,3 +15,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+<!-- BEGIN:hisab-notes -->
+
+## Hisab project notes (v2)
+
+- Every date in the UI is Bikram Sambat (BS), never AD. Conversion lives in `src/lib/bs.ts`; the month-length table in `src/lib/bs-data.ts` is verified by `npm run verify:bs` (keep it passing).
+- Never seed sample/demo data. `src/lib/defaults.ts` only creates default accounts and categories; `resetAll` keeps `name` / `hideAmounts` and tombstones removed records.
+- Phone-first "Pocket Patro" design: bottom tabs + raised Add FAB below `lg:`, sidebar at `lg:`. Tokens/fonts (Khand display, Mukta body) are defined in `src/app/globals.css`; use the semantic color utilities (`paper`, `surface`, `ink`, `brand`, `expense`, `marigold`, `lapis`, …) instead of raw hex.
+- PWA: `src/app/manifest.ts`, `public/sw.js` (bump `VERSION` = `hisab-vN` when precache logic changes; RSC payloads go in `hisab-vN-rsc`), `public/offline.html`, `src/components/pwa.tsx`. The service worker is registered only in production builds.
+- Sync is serverless and login-free: `src/lib/sync.ts` encodes the ledger as `HSB1.<fnv1a>.<base64url(deflate-raw)>`. Records carry `updatedAt`; deletes add `tombstones` so merges cannot resurrect them. Merge = newer `updatedAt` wins per id; Replace keeps the local `hideAmounts`. Never add auth or a backend call here.
+- Verify with `npx tsc --noEmit`, `npm run lint`, `npm run build`, `npm run verify:bs`, and (against a running `next start`) `node scripts/verify-browser.mjs <url>` with `playwright-core` installed via `--no-save`.
+- Tailwind class conflicts: `Button`'s own `inline-flex` beats a passed `hidden`; wrap buttons in a `<div className="hidden sm:block">` instead of adding `hidden` to them. Use `Button` variants (`secondary`, `ghost`, `danger`, `dangerGhost`, `dangerOutline`, `cream`) rather than overriding colors through `className`.
+
+<!-- END:hisab-notes -->

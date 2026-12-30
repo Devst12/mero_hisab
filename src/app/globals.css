@@ -1,26 +1,181 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-khand), var(--font-mukta), ui-sans-serif, sans-serif;
+  --font-np: var(--font-mukta), var(--font-khand), sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Pocket-patro palette: river-stone celadon paper, deep pine ink,
+     simrik crimson for spending and the add button, marigold for progress. */
+  --color-paper: #e9efe8;
+  --color-surface: #fbfcf8;
+  --color-surface-2: #f1f5ee;
+  --color-ink: #14211d;
+  --color-ink-soft: #40524a;
+  --color-muted: #5f7068;
+  --color-line: #d6dfd6;
+  --color-line-strong: #b8c7bc;
+  --color-brand: #1b5e4f;
+  --color-brand-deep: #123f35;
+  --color-brand-soft: #d9e9e1;
+  --color-expense: #c92a3e;
+  --color-expense-soft: #f7e1e1;
+  --color-warn: #8a5a05;
+  --color-warn-soft: #f8ecd4;
+  --color-sidebar: #10241f;
+  --color-sidebar-soft: #1a352d;
+  --color-cream: #f3f1e6;
+  --color-marigold: #d99212;
+  --color-marigold-soft: #fbeed5;
+  --color-lapis: #2f4f8f;
+  --color-lapis-soft: #e0e8f6;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: light;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: rgb(27 94 79 / 0.2);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.np {
+  font-family: var(--font-np);
+}
+
+/* Thin, unobtrusive scrollbars on desktop */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #b9c8bd transparent;
+}
+
+/* Horizontal goal rail on phones */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* The tear-off top edge of the calendar-leaf hero. */
+.patro-edge {
+  background-image: radial-gradient(circle at 9px 0, var(--color-paper) 5.5px, transparent 6px);
+  background-size: 18px 11px;
+  background-repeat: repeat-x;
+}
+
+/* Modal / bottom-sheet scrim and panel motion. */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes draw-bar {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.animate-fade {
+  animation: fade-in 0.16s ease-out both;
+}
+
+.animate-pop {
+  animation: pop-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-sheet {
+  animation: sheet-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-bar {
+  transform-origin: bottom;
+  animation: draw-bar 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #e2eae1 0%, #f2f6f0 50%, #e2eae1 100%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
