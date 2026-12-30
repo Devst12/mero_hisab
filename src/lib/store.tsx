@@ -6,7 +6,7 @@ import { toBsKey, todayBs } from "./bs";
 import { emptyState, newId } from "./defaults";
 import { formatNpr, formatNprShort } from "./format";
 import { STORAGE_KEY, loadState, saveState } from "./storage";
-import type { Account, AutoSaveSettings, Category, FinState, Goal, Settings, Transaction } from "./types";
+import type { Account, AutoSaveSettings, Category, FinState, FitnessSession, FitnessSettings, Goal, Settings, Transaction } from "./types";
 
 export type TxInput = Omit<Transaction, "id" | "createdAt" | "updatedAt">;
 
@@ -35,6 +35,8 @@ interface FinContextValue {
   updateCategory(id: string, patch: Partial<Omit<Category, "id" | "updatedAt">>): void;
   deleteCategory(id: string): boolean;
   addGoal(input: Omit<Goal, "id" | "updatedAt">): void;
+  addFitnessSession(input: Omit<FitnessSession, "id" | "createdAt" | "updatedAt">): string;
+  setFitnessSettings(patch: Partial<FitnessSettings>): void;
   updateGoal(id: string, patch: Partial<Omit<Goal, "id" | "updatedAt">>): void;
   deleteGoal(id: string): void;
   setSettings(patch: Partial<Settings>): void;
@@ -275,6 +277,8 @@ export function FinProvider({ children }: { children: ReactNode }) {
         updatedAt: now,
         autoSaveOf: input.type === "transfer" ? existing.autoSaveOf ?? null : null,
         autoDaily: input.type === "transfer" ? existing.autoDaily : undefined,
+        fitnessSessionId: input.fitnessSessionId ?? existing.fitnessSessionId,
+        fitnessMilestone: input.fitnessMilestone ?? existing.fitnessMilestone,
       };
       const vault = vaultOf(prev);
       const linked = prev.transactions.find((t) => t.autoSaveOf === id);
@@ -377,6 +381,25 @@ export function FinProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, goals: [...prev.goals, { ...input, id: newId("goal"), updatedAt: now }] }));
   }, []);
 
+  const addFitnessSession = useCallback((input: Omit<FitnessSession, "id" | "createdAt" | "updatedAt">) => {
+    const now = Date.now();
+    const id = newId("fit");
+    setState((prev) => ({
+      ...prev,
+      fitnessSessions: [...(prev.fitnessSessions ?? []), { ...input, id, createdAt: now, updatedAt: now }],
+    }));
+    return id;
+  }, []);
+
+  const setFitnessSettings = useCallback((patch: Partial<FitnessSettings>) => {
+    const now = Date.now();
+    setState((prev) => ({
+      ...prev,
+      fitnessSettings: { ...prev.fitnessSettings, ...patch },
+      settingsUpdatedAt: now,
+    }));
+  }, []);
+
   const updateGoal = useCallback((id: string, patch: Partial<Omit<Goal, "id" | "updatedAt">>) => {
     const now = Date.now();
     setState((prev) => ({
@@ -464,6 +487,8 @@ export function FinProvider({ children }: { children: ReactNode }) {
       updateCategory,
       deleteCategory,
       addGoal,
+      addFitnessSession,
+      setFitnessSettings,
       updateGoal,
       deleteGoal,
       setSettings,
@@ -491,6 +516,8 @@ export function FinProvider({ children }: { children: ReactNode }) {
       updateCategory,
       deleteCategory,
       addGoal,
+      addFitnessSession,
+      setFitnessSettings,
       updateGoal,
       deleteGoal,
       setSettings,

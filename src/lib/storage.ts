@@ -1,6 +1,6 @@
 import { isValidBs, fromBsKey, formatBsDayMonth } from "./bs";
-import { DEFAULT_NAME, defaultAutoSave, emptyState, ensureVault } from "./defaults";
-import type { Account, AutoSaveSettings, Category, FinState, Goal, Transaction } from "./types";
+import { DEFAULT_NAME, defaultAutoSave, defaultFitnessSettings, emptyState, ensureVault } from "./defaults";
+import type { Account, AutoSaveSettings, Category, FinState, FitnessFocus, FitnessSession, Goal, Transaction } from "./types";
 
 export const STORAGE_KEY = "hisab.v1";
 
@@ -82,6 +82,38 @@ function parseTransaction(v: unknown): Transaction | null {
     updatedAt: readUpdatedAt(v.updatedAt),
     autoSaveOf: type === "transfer" && typeof v.autoSaveOf === "string" && v.autoSaveOf ? v.autoSaveOf : null,
     autoDaily: type === "transfer" && v.autoDaily === true ? true : undefined,
+    fitnessSessionId: typeof v.fitnessSessionId === "string" ? v.fitnessSessionId : undefined,
+    fitnessMilestone: isFiniteNumber(v.fitnessMilestone) && v.fitnessMilestone > 0 ? Math.round(v.fitnessMilestone) : undefined,
+  };
+}
+
+function parseFitnessSession(v: unknown): FitnessSession | null {
+  if (!isRecord(v) || typeof v.id !== "string" || !validDateKey(v.date)) return null;
+  const focus = v.focus;
+  if (focus !== "strength" && focus !== "cardio" && focus !== "mobility" && focus !== "sport" && focus !== "other") return null;
+  if (v.period !== "day" && v.period !== "night") return null;
+  if (!isFiniteNumber(v.minutes) || v.minutes < 0 || v.minutes > 1440) return null;
+  return {
+    id: v.id,
+    date: v.date,
+    period: v.period,
+    focus: focus as FitnessFocus,
+    minutes: Math.round(v.minutes),
+    missed: v.missed === true,
+    createdAt: isFiniteNumber(v.createdAt) ? v.createdAt : Date.now(),
+    updatedAt: readUpdatedAt(v.updatedAt),
+  };
+}
+
+function parseFitnessSettings(raw: unknown) {
+  const base = defaultFitnessSettings();
+  if (!isRecord(raw)) return base;
+  const clamped = (v: unknown, min: number, max: number, fallback: number) =>
+    isFiniteNumber(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+  return {
+    weeklyTarget: clamped(raw.weeklyTarget, 1, 14, base.weeklyTarget),
+    milestoneEvery: clamped(raw.milestoneEvery, 1, 100, base.milestoneEvery),
+    amount: clamped(raw.amount, 0, 1_000_000, base.amount),
   };
 }
 
@@ -155,6 +187,10 @@ export function parseState(raw: unknown): FinState | null {
     categories: liveCategories,
     transactions: cleanTx,
     goals: goals.filter(alive),
+    fitnessSessions: Array.isArray(raw.fitnessSessions)
+      ? raw.fitnessSessions.map(parseFitnessSession).filter((s): s is FitnessSession => s !== null && alive(s))
+      : [],
+    fitnessSettings: parseFitnessSettings(raw.fitnessSettings),
     settings: {
       name: typeof s.name === "string" ? s.name : "",
       hideAmounts: s.hideAmounts === true,

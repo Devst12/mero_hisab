@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowCircleUp, ArrowDownLeft, ArrowUpRight, CaretRight, Eye, EyeSlash, GearSix, Plus, Receipt, Target } from "@phosphor-icons/react";
+import { Activity, ArrowCircleUp, ArrowDownLeft, ArrowUpRight, CaretRight, Eye, EyeSlash, GearSix, Plus, Receipt, Target } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Donut } from "@/components/charts";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/bs";
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
+import { workoutsThisWeek } from "@/lib/fitness";
 import { accountBalance, categoryById, monthTotals, savedBalance, sortByDateDesc, spendingByCategory, totalBalance } from "@/lib/selectors";
 import { useFin } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
@@ -149,6 +150,17 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="mt-4 flex flex-col gap-3 rounded-[26px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5" aria-label="Fitness and money overview">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Activity size={22} /></span>
+          <div className="min-w-0">
+            <h2 className="font-display text-xl font-semibold leading-tight text-ink">Fitness + money</h2>
+            <p className="mt-0.5 text-sm text-ink-soft">{workoutsThisWeek(state.fitnessSessions ?? [], todayKey).length} of {state.fitnessSettings.weeklyTarget} workouts this week · {fmt(state.fitnessSettings.amount)} milestone reward</p>
+          </div>
+        </div>
+        <Link href="/fitness" className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-soft px-5 text-sm font-semibold text-brand-deep">Open fitness</Link>
       </section>
 
       {isEmpty ? (

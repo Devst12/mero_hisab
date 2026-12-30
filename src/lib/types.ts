@@ -47,6 +47,30 @@ export interface Transaction extends Syncable {
   autoSaveOf?: string | null;
   /** True on the once-a-day transfer from the main account into the Save account. */
   autoDaily?: boolean;
+  /** Link to a workout that generated a fitness penalty, or the workout count milestone rewarded. */
+  fitnessSessionId?: string;
+  fitnessMilestone?: number;
+}
+
+export type FitnessFocus = "strength" | "cardio" | "mobility" | "sport" | "other";
+export type FitnessPeriod = "day" | "night";
+
+export interface FitnessSession extends Syncable {
+  id: string;
+  date: string;
+  period: FitnessPeriod;
+  focus: FitnessFocus;
+  minutes: number;
+  /** A missed workout can have a confirmed linked Hisab expense. */
+  missed: boolean;
+  createdAt: number;
+}
+
+export interface FitnessSettings {
+  weeklyTarget: number;
+  milestoneEvery: number;
+  /** Equal reward and penalty value, both user-configurable. */
+  amount: number;
 }
 
 export interface Goal extends Syncable {
@@ -88,6 +112,8 @@ export interface FinState {
   categories: Category[];
   transactions: Transaction[];
   goals: Goal[];
+  fitnessSessions: FitnessSession[];
+  fitnessSettings: FitnessSettings;
   settings: Settings;
   /** When settings were last changed, used when merging two ledgers. */
   settingsUpdatedAt?: number;

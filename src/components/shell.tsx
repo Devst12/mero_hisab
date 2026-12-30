@@ -3,6 +3,7 @@
 import {
   ArrowCircleUp,
   ArrowsClockwise,
+  Activity,
   Bell,
   BellRinging,
   ChartLineUp,
@@ -44,6 +45,7 @@ interface NavItem {
 const SIDEBAR_NAV: NavItem[] = [
   { href: "/", label: "Home", icon: House },
   { href: "/transactions", label: "Activity", icon: List },
+  { href: "/fitness", label: "Fitness", icon: Activity },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/budgets", label: "Budgets", icon: Target },
   { href: "/goals", label: "Goals", icon: Flag },
@@ -342,7 +344,7 @@ function Shell({ children }: { children: ReactNode }) {
             </button>
             <span className="mt-0.5 text-[11px] font-semibold text-ink-soft">Add</span>
           </div>
-          <BottomTab href="/budgets" label="Budgets" icon={Target} active={isActive(pathname, "/budgets")} />
+          <BottomTab href="/fitness" label="Fitness" icon={Activity} active={isActive(pathname, "/fitness")} />
           <BottomTab href="/more" label="More" icon={DotsThreeOutline} active={moreActive} />
         </div>
         <div className="h-[var(--safe-bottom)]" />

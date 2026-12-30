@@ -50,6 +50,7 @@ function counts(state: FinState) {
     tx: state.transactions.length,
     acc: state.accounts.length,
     goals: state.goals.length,
+    fitness: state.fitnessSessions?.length ?? 0,
   };
 }
 
@@ -85,6 +86,8 @@ function changeParts(diff: MergeDiff): string[] {
   if (diff.accountsChanged > 0) parts.push(`${plural(diff.accountsChanged, "account change")}`);
   if (diff.categoriesChanged > 0) parts.push(`${plural(diff.categoriesChanged, "category change")}`);
   if (diff.goalsChanged > 0) parts.push(`${plural(diff.goalsChanged, "goal change")}`);
+  if (diff.fitnessChanged > 0) parts.push(`${plural(diff.fitnessChanged, "fitness session")}`);
+  if (diff.fitnessSettingsChanged > 0) parts.push("fitness settings");
   return parts;
 }
 
@@ -182,7 +185,7 @@ export default function SyncPage() {
       const entry: LastSync = {
         at: result.createdAt,
         direction: "sent",
-        summary: `${plural(mine.tx, "transaction")}, ${plural(mine.acc, "account")}`,
+        summary: `${plural(mine.tx, "transaction")}, ${plural(mine.acc, "account")}, ${plural(mine.fitness, "fitness session")}`,
       };
       setLastSync(saveLastSync(entry));
     } catch {
@@ -259,7 +262,7 @@ export default function SyncPage() {
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-muted">On this phone</p>
           <p className="font-display mt-0.5 text-[24px] leading-none font-semibold text-ink">
-            {plural(mine.tx, "transaction")}, {plural(mine.acc, "account")}, {plural(mine.goals, "goal")}
+            {plural(mine.tx, "transaction")}, {plural(mine.acc, "account")}, {plural(mine.goals, "goal")}, {plural(mine.fitness, "fitness session")}
           </p>
           <p className="mt-1.5 text-xs text-muted">
             {device ? `This device is called ${device.label}.` : "Reading device name…"}{" "}
@@ -318,7 +321,7 @@ export default function SyncPage() {
                   className="mt-1.5 w-full resize-none rounded-2xl border border-line-strong bg-surface-2 p-3 font-mono text-[11px] leading-relaxed break-all text-ink-soft focus:border-brand focus:ring-2 focus:ring-brand/15 focus-visible:outline-none"
                 />
                 <p className="mt-2 text-xs text-muted">
-                  Includes {codeCounts ? `${plural(codeCounts.tx, "transaction")}, ${plural(codeCounts.acc, "account")}, ${plural(codeCounts.goals, "goal")}` : "your ledger"}
+                  Includes {codeCounts ? `${plural(codeCounts.tx, "transaction")}, ${plural(codeCounts.acc, "account")}, ${plural(codeCounts.goals, "goal")}, ${plural(codeCounts.fitness, "fitness session")}` : "your ledger"}
                   {codeCreatedAt ? `, created ${timeAgo(codeCreatedAt)}` : ""}.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -412,7 +415,7 @@ export default function SyncPage() {
                     <p className="text-sm font-semibold text-ink">Code from {preview.payload.from}</p>
                     <p className="mt-0.5 text-xs text-muted">
                       Created {timeAgo(preview.payload.createdAt)}. Contains {plural(incomingCounts.tx, "transaction")},{" "}
-                      {plural(incomingCounts.acc, "account")} and {plural(incomingCounts.goals, "goal")}.
+                      {plural(incomingCounts.acc, "account")}, {plural(incomingCounts.goals, "goal")} and {plural(incomingCounts.fitness, "fitness session")}.
                     </p>
                   </div>
                 </div>

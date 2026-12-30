@@ -62,14 +62,14 @@ const cached = await A.page.evaluate(async () => {
   const urls = (await cache.keys()).map((r) => new URL(r.url).pathname);
   return {
     total: urls.length,
-    routes: ["/", "/transactions", "/accounts", "/budgets", "/goals", "/reports", "/more", "/sync", "/settings"].filter((r) =>
+    routes: ["/", "/transactions", "/fitness", "/accounts", "/budgets", "/goals", "/reports", "/more", "/sync", "/settings"].filter((r) =>
       urls.includes(r),
     ),
     scripts: urls.filter((u) => u.startsWith("/_next/static/") && u.endsWith(".js")).length,
     fonts: urls.filter((u) => u.endsWith(".woff2")).length,
   };
 });
-check(cached.routes.length === 9, "all 9 routes precached", `${cached.routes.length}/9, ${cached.scripts} scripts, ${cached.fonts} fonts, ${cached.total} entries`);
+check(cached.routes.length === 10, "all 10 routes precached", `${cached.routes.length}/10, ${cached.scripts} scripts, ${cached.fonts} fonts, ${cached.total} entries`);
 
 await A.page.reload({ waitUntil: "load" });
 const controlled = await A.page.evaluate(() => Boolean(navigator.serviceWorker.controller));

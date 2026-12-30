@@ -32,6 +32,8 @@ export interface MergeDiff {
   accountsChanged: number;
   categoriesChanged: number;
   goalsChanged: number;
+  fitnessChanged: number;
+  fitnessSettingsChanged: number;
 }
 
 export interface LastSync {
@@ -258,6 +260,7 @@ export function mergeStates(local: FinState, remote: FinState): FinState {
   const accounts = ensureVault(mergeCollection(local.accounts, remote.accounts, tombstones));
   const categories = mergeCollection(local.categories, remote.categories, tombstones);
   const goals = mergeCollection(local.goals, remote.goals, tombstones);
+  const fitnessSessions = mergeCollection(local.fitnessSessions ?? [], remote.fitnessSessions ?? [], tombstones);
   const mergedTransactions = mergeCollection(local.transactions, remote.transactions, tombstones);
 
   const accountIds = new Set(accounts.map((a) => a.id));
@@ -278,6 +281,8 @@ export function mergeStates(local: FinState, remote: FinState): FinState {
     categories,
     transactions,
     goals,
+    fitnessSessions,
+    fitnessSettings: remoteSettingsNewer ? remote.fitnessSettings : local.fitnessSettings,
     settings: {
       name: chosenSettings.name,
       nepaliNumerals: chosenSettings.nepaliNumerals,
@@ -310,6 +315,8 @@ export function diffForMerge(local: FinState, remote: FinState): MergeDiff {
     accountsChanged: changedCount(local.accounts, merged.accounts),
     categoriesChanged: changedCount(local.categories, merged.categories),
     goalsChanged: changedCount(local.goals, merged.goals),
+    fitnessChanged: changedCount(local.fitnessSessions ?? [], merged.fitnessSessions ?? []),
+    fitnessSettingsChanged: JSON.stringify(local.fitnessSettings) === JSON.stringify(merged.fitnessSettings) ? 0 : 1,
   };
 }
 

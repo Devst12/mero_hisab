@@ -35,6 +35,13 @@ export default function manifest(): MetadataRoute.Manifest {
         url: "/budgets",
         icons: [{ src: "/icons/icon-96.png", sizes: "96x96", type: "image/png" }],
       },
+      {
+        name: "Fitness",
+        short_name: "Fitness",
+        description: "Log workouts and fitness milestones",
+        url: "/fitness",
+        icons: [{ src: "/icons/icon-96.png", sizes: "96x96", type: "image/png" }],
+      },
     ],
   };
 }

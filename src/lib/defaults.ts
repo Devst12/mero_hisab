@@ -1,4 +1,4 @@
-import type { Account, AutoSaveSettings, Category, FinState } from "./types";
+import type { Account, AutoSaveSettings, Category, FitnessSettings, FinState } from "./types";
 
 export const SAVE_ACCOUNT_ID = "acc_save";
 export const DEFAULT_NAME = "Dev";
@@ -51,6 +51,10 @@ export function defaultAutoSave(): AutoSaveSettings {
   return { enabled: true, dailyAmount: 50, percent: 5, roundUp: false, lastDailyDate: null };
 }
 
+export function defaultFitnessSettings(): FitnessSettings {
+  return { weeklyTarget: 3, milestoneEvery: 5, amount: 50 };
+}
+
 /** Guarantees the hidden Save account exists (older ledgers and imports may not have one). */
 export function ensureVault(accounts: Account[]): Account[] {
   return accounts.some((a) => a.vault) ? accounts : [...accounts, vaultAccount()];
@@ -64,6 +68,8 @@ export function emptyState(): FinState {
     categories: defaultCategories(),
     transactions: [],
     goals: [],
+    fitnessSessions: [],
+    fitnessSettings: defaultFitnessSettings(),
     settings: { name: DEFAULT_NAME, hideAmounts: false, nepaliNumerals: false, autoSave: defaultAutoSave() },
     tombstones: {},
   };
