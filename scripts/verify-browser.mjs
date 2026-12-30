@@ -45,8 +45,9 @@ check(sw.active, "service worker installed and active", sw.state);
 
 await A.page.waitForFunction(
   async () => {
-    if (!(await caches.keys()).includes("hisab-v3")) return false;
-    const cache = await caches.open("hisab-v3");
+    const key = (await caches.keys()).find((k) => /^hisab-v\d+$/.test(k));
+    if (!key) return false;
+    const cache = await caches.open(key);
     return (await cache.keys()).length > 25;
   },
   null,
@@ -54,7 +55,8 @@ await A.page.waitForFunction(
 );
 
 const cached = await A.page.evaluate(async () => {
-  const cache = await caches.open("hisab-v3");
+  const key = (await caches.keys()).find((k) => /^hisab-v\d+$/.test(k));
+  const cache = await caches.open(key);
   const urls = (await cache.keys()).map((r) => new URL(r.url).pathname);
   return {
     total: urls.length,

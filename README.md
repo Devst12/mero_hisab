@@ -2,7 +2,7 @@
 
 A private personal finance tracker built with **Next.js 16 (App Router)**, **React 19**, **TypeScript** and **Tailwind CSS v4**. Every date is a **Bikram Sambat (BS)** date — there is no AD calendar anywhere in the UI. Amounts are in **Nepali rupees (NPR)** with lakh/crore grouping (`Rs. 1,23,456`).
 
-It is designed phone-first: install it to the home screen like an app, keep using it with no signal, and move your ledger between phones with a sync code. There is no account, no login, no server and no analytics. Your ledger lives in this browser only.
+It is designed phone-first: install it to the home screen like an app, keep using it with no signal, lock it behind your fingerprint, and move your ledger between phones with a sync code. There is no account, no login, no server and no analytics. Your ledger lives in this browser only.
 
 | | |
 | --- | --- |
@@ -20,8 +20,8 @@ It is designed phone-first: install it to the home screen like an app, keep usin
 | **Goals** | Savings goals with target, saved amount, optional BS deadline, months remaining, and "Add money" contributions |
 | **Reports** | 6 or 12 BS month range; totals, averages and savings rate; month-by-month table; income vs expense bars; category breakdown donut for the anchor month |
 | **Sync** | Send your ledger to another phone as a code, or bring one in with Merge / Replace — no account needed |
-| **More** | Install instructions for Android and iPhone, online status, shortcuts to everything |
-| **Settings** | Name, hide amounts (privacy), Nepali numerals, full category management (name, type, icon, colour), JSON backup export/import, CSV export, reset |
+| **More** | Install instructions for Android and iPhone, App lock shortcut, online status, shortcuts to everything |
+| **Settings** | Name, hide amounts (privacy), Nepali numerals, **App lock (fingerprint)**, full category management (name, type, icon, colour), JSON backup export/import, CSV export, reset |
 
 Also included: empty states everywhere, skeleton loaders, toast notifications, confirm dialogs for destructive actions, keyboard-accessible dialogs with focus trap, `prefers-reduced-motion` support, and 44px+ touch targets.
 
@@ -63,6 +63,26 @@ A few things to know:
 - A damaged or incomplete code is rejected with a plain explanation (checksum mismatch, wrong prefix, unreadable content); a bad code never changes your data.
 - Sync is not encrypted — use **Settings → Export backup (JSON)** if you want a password-protected archive instead.
 
+## Fingerprint app lock
+
+Settings → **App lock** turns Hisab into a fingerprint-gated app. Once it is on:
+
+- the ledger is not rendered at all until the phone confirms your fingerprint — no sidebar, no tabs, no amounts in the page;
+- Hisab asks again on every fresh open, after a reload, and when it comes back from the background after a minute;
+- the lock screen has exactly one control: **Unlock with fingerprint**. There is no PIN, no passcode, no pattern, no reset code and no "forgot" path inside Hisab;
+- turning the lock off (or enrolling again) also requires a fingerprint check first;
+- the credential never leaves the phone: it is a WebAuthn platform credential (`hisab.lock` in localStorage) tied to this browser and this device's screen lock. No biometric data is stored or sent anywhere.
+
+**If the fingerprint stops working** (sensor broken, credential removed because the phone's screen lock was removed, new phone), the only way forward is **Erase Hisab and start over** on the lock screen. That deletes the ledger on this phone; it does not unlock it. Export a backup from Settings before you rely on the lock alone.
+
+Requirements and honest limits:
+
+- **HTTPS or localhost.** Fingerprint prompts need a secure context. A phone opening `http://192.168.x.x:3000` cannot use the lock (or install the app) — publish Hisab on HTTPS (Vercel, Cloudflare Pages, Netlify…) or use an HTTPS tunnel. On the PC, `localhost` works with Windows Hello / Touch ID.
+- **The OS owns the prompt.** Hisab itself offers no fallback, but Android, iOS, Windows and macOS decide what their system prompt shows — if the fingerprint is not recognised, the system sheet may still offer the phone's own lock-screen PIN. A web page cannot switch that off.
+- **Any finger enrolled on the phone works.** To make the lock truly yours, keep only your own fingerprint enrolled in the phone's lock screen settings.
+- **A lock screen, not encryption.** The ledger stays in browser storage; the lock keeps the app's UI shut, but someone with your unlocked phone and technical tools could still reach the stored data. Treat it as a strong privacy screen.
+- Fingerprint lock is per device. Sync codes never carry it, so each phone enrolls its own fingerprint.
+
 ## Bikram Sambat calendar — accuracy
 
 - Data: month lengths for **BS 2000–2090** (91 years) in `src/lib/bs-data.ts`, anchored at **BS 2000-01-01 = AD 1943-04-14**.
@@ -98,7 +118,8 @@ End-to-end check of the production build (service worker, offline navigation, sy
 
 ```bash
 npm i --no-save playwright-core
-node scripts/verify-browser.mjs http://localhost:3000
+node scripts/verify-browser.mjs http://localhost:3000   # PWA, offline, sync, privacy
+node scripts/verify-lock.mjs http://localhost:3000      # fingerprint lock via Chrome's virtual authenticator
 ```
 
 ## Data & privacy
@@ -107,6 +128,7 @@ node scripts/verify-browser.mjs http://localhost:3000
 - **Hide amounts** masks every rupee figure — cards, charts, labels, budgets, goals, rows and confirmation dialogs — and is remembered between visits.
 - **Export backup (JSON)** / **Import backup** round-trips everything; **Export transactions (CSV)** produces an Excel-friendly file with BS dates.
 - **Reset** clears the ledger but remembers your name and privacy setting, and tombstones every removed record so an old sync code cannot bring deleted data back.
+- **App lock** lives in its own key (`hisab.lock`) and is never synced. Erasing from the lock screen removes every Hisab key on the device.
 - Other open tabs stay in sync through the `storage` event.
 
 ## Design
@@ -133,10 +155,11 @@ src/
     reports/page.tsx         trends, table, breakdown
     sync/page.tsx            create/read sync codes, merge/replace preview
     more/page.tsx            install guide, shortcuts, privacy note
-    settings/page.tsx        profile, display, categories, backup, reset
+    settings/page.tsx        profile, display, app lock, categories, backup, reset
     icon.svg, apple-icon.png app icons
   components/
     pwa.tsx                  online status, install prompt, service-worker registration
+    app-lock.tsx             AppLockProvider, LockScreen, LockSplash
     install-banner.tsx       "Put Hisab on your home screen" banner
     shell.tsx                sidebar, phone top bar, bottom tabs, offline banner, quick-add
     bs-date-picker.tsx       BS calendar + portal popover field
@@ -155,6 +178,7 @@ src/
     storage.ts               validation, persistence, JSON/CSV export
     defaults.ts              default accounts/categories (never seeds fake transactions)
     sync.ts                  sync code encode/decode, merge, device info, last-sync metadata
+    applock.ts               WebAuthn fingerprint enroll/verify, lock config, erase
     store.tsx                React context store + actions (updatedAt stamps, tombstones)
     types.ts                 shared types
 public/
@@ -164,6 +188,7 @@ public/
 scripts/
   verify-bs.ts               calendar test suite
   verify-browser.mjs         production browser checks (PWA, offline, sync, privacy)
+  verify-lock.mjs            fingerprint lock checks (virtual authenticator)
   gen-bs-data.mjs            regenerates bs-data.ts from bs_table.json
   gen-icons.mjs              regenerates PWA icons from the logo mark
   bs_table.json              raw verified month-length table
@@ -174,6 +199,8 @@ screenshots/v3/              current app screenshots
 
 - Next.js 16 "Cache Components" blocks reading the current time during prerender, so the app shell is wrapped in a `<Suspense>` boundary and the BS date is read through `useSyncExternalStore` on the client.
 - The `react-hooks/set-state-in-effect` rule is disabled in the dialog-heavy files where form fields are intentionally copied from props when a dialog opens, around the store effects that hydrate from / persist to `localStorage`, and on the Sync page where the URL hash is read once on mount.
-- `public/sw.js` bumps its cache version (`hisab-vN`) whenever precaching changes; older `hisab-*` caches are deleted on activation. RSC payloads live in a separate `hisab-vN-rsc` cache so a flight payload can never be served as a page.
-#   m e r o _ h i s a b  
+- `public/sw.js` bumps its cache version (`hisab-vN`) whenever precaching or the app shell changes; older `hisab-*` caches are deleted on activation. RSC payloads live in a separate `hisab-vN-rsc` cache so a flight payload can never be served as a page.
+- The app lock is enforced in `AppShell`: while locked, the shell renders `LockScreen` instead of the app, so no ledger component mounts and no amount reaches the DOM. `src/lib/applock.ts` holds the WebAuthn logic; `verify-lock.mjs` drives it with Chrome's virtual platform authenticator.
+#   m e r o _ h i s a b 
+ 
  

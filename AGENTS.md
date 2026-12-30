@@ -29,3 +29,16 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Tailwind class conflicts: `Button`'s own `inline-flex` beats a passed `hidden`; wrap buttons in a `<div className="hidden sm:block">` instead of adding `hidden` to them. Use `Button` variants (`secondary`, `ghost`, `danger`, `dangerGhost`, `dangerOutline`, `cream`) rather than overriding colors through `className`.
 
 <!-- END:hisab-notes -->
+
+<!-- BEGIN:hisab-applock -->
+
+## Fingerprint app lock (v3)
+
+- `src/lib/applock.ts` — WebAuthn platform authenticator: `enrollFingerprint`, `verifyFingerprint`, lock config in localStorage key `hisab.lock` (never part of `FinState`, never synced), `eraseEverything()`. Requires a secure context (HTTPS or localhost).
+- `src/components/app-lock.tsx` — `AppLockProvider` (status: loading | off | locked | unlocked; auto-locks after `LOCK_AFTER_MS` = 60s hidden or bfcache restore), `LockScreen` (only one control: "Unlock with fingerprint"; no PIN/passcode input; "Erase Hisab and start over" deletes data, never unlocks), `LockSplash`.
+- `AppShell` returns `LockSplash` / `LockScreen` before rendering any ledger UI while locked. Keep it that way: no ledger component may mount while locked.
+- Settings has an `#app-lock` card (turn on / turn off — both require a fingerprint; support message when WebAuthn/platform authenticator is unavailable). More links to `/settings#app-lock`.
+- Verify with `node scripts/verify-lock.mjs <url>` (needs `npm i --no-save playwright-core`; uses CDP `WebAuthn.addVirtualAuthenticator` with `isUserVerified` toggled to test failure). It also checks no `input` exists on the lock screen.
+- Never add a PIN/passcode/"forgot" fallback to the lock screen — the user explicitly wants fingerprint only; the OS sheet's own device-PIN fallback is outside the app's control and is documented in README.
+
+<!-- END:hisab-applock -->
