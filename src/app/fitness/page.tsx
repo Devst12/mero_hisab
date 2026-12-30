@@ -174,7 +174,7 @@ export default function FitnessPage() {
         </div>
       </Card>
 
-      {nextMilestone ? (
+      {nextMilestone && settings.amount > 0 ? (
         <section className="mt-4 flex flex-col gap-3 rounded-[26px] border border-brand/15 bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="flex items-start gap-3">
             <Trophy size={22} weight="fill" className="mt-0.5 shrink-0 text-brand" />
@@ -191,18 +191,21 @@ export default function FitnessPage() {
             <div className="px-5 pb-5 pt-4 text-sm text-ink-soft">No training logged yet. Pick day or night and add your first session.</div>
           ) : (
             <ul className="divide-y divide-line px-5 pb-2 pt-2">
-              {recent.map((session) => (
-                <li key={session.id} className="flex items-center gap-3 py-3.5">
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${session.missed ? "bg-expense-soft text-expense" : "bg-brand-soft text-brand"}`}>
-                    {session.period === "day" ? <Sun size={19} /> : <Moon size={19} />}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-ink">{session.missed ? "Missed session" : FITNESS_FOCUS_LABEL[session.focus]}</span>
-                    <span className="mt-0.5 block text-xs text-muted">{formatBsKey(session.date)} · {session.period === "day" ? "Day" : "Night"}{session.missed ? "" : ` · ${session.minutes} min`}</span>
-                  </span>
-                  {session.missed ? <span className="text-xs font-semibold text-expense">Missed</span> : <Clock size={17} className="text-muted" />}
-                </li>
-              ))}
+                {recent.map((session) => {
+                  const penalty = session.missed ? state.transactions.find((tx) => tx.fitnessSessionId === session.id) : undefined;
+                  return (
+                    <li key={session.id} className="flex items-center gap-3 py-3.5">
+                      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${session.missed ? "bg-expense-soft text-expense" : "bg-brand-soft text-brand"}`}>
+                        {session.period === "day" ? <Sun size={19} /> : <Moon size={19} />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-ink">{session.missed ? "Missed session" : FITNESS_FOCUS_LABEL[session.focus]}</span>
+                        <span className="mt-0.5 block text-xs text-muted">{formatBsKey(session.date)} · {session.period === "day" ? "Day" : "Night"}{session.missed ? "" : ` · ${session.minutes} min`}</span>
+                      </span>
+                      {session.missed ? <span className="text-right text-xs font-semibold text-expense">{penalty ? `${fmt(penalty.amount)} penalty` : "Missed"}</span> : <Clock size={17} className="text-muted" />}
+                    </li>
+                  );
+                })}
             </ul>
           )}
         </Card>
