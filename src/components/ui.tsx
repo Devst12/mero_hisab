@@ -415,3 +415,76 @@ export function ConfirmDialog({
     </Modal>
   );
 }
+
+/* ------------------------------------------------------------------- Sheet */
+
+/** Slightly taller bottom sheet with its own scroll area; used for the quick-add flow. */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  children: ReactNode;
+  footer?: ReactNode;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  console.log("DBG Sheet render open=", open, "title=", title);
+
+  useEffect(() => {
+    console.log("DBG Sheet effect open=", open);
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open, onClose]);
+
+  if (!open || typeof document === "undefined") return null;
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
+      <div className="animate-fade absolute inset-0 bg-sidebar/55 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className="animate-sheet relative z-10 flex max-h-[93dvh] w-full flex-col overflow-hidden rounded-t-[30px] border border-line bg-surface shadow-[0_30px_80px_-24px_rgba(16,36,31,0.55)] outline-none sm:max-w-lg sm:rounded-[30px]"
+      >
+        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1.5 w-10 rounded-full bg-line-strong" />
+        </div>
+        <div className="flex items-start justify-between gap-4 px-5 pb-2 pt-2 sm:px-6 sm:pb-3 sm:pt-5">
+          <div className="min-w-0">
+            <h2 className="font-display text-[28px] leading-none font-semibold text-ink">{title}</h2>
+            {description ? <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{description}</p> : null}
+          </div>
+          <IconButton label="Close dialog" onClick={onClose} className="-mr-1.5 -mt-1">
+            <X size={18} weight="bold" />
+          </IconButton>
+        </div>
+        <div className="overflow-y-auto overscroll-contain px-5 pb-5 pt-2 sm:px-6">{children}</div>
+        {footer ? (
+          <div className="flex gap-2 border-t border-line bg-surface-2/70 px-5 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] [&>button]:min-w-0 [&>button]:flex-1 sm:justify-end sm:px-6 sm:pb-4 sm:[&>button]:flex-none">
+            {footer}
+          </div>
+        ) : null}
+      </div>
+    </div>,
+    document.body,
+  );
+}

@@ -40,17 +40,20 @@ const readLock = () => page.evaluate(() => localStorage.getItem("hisab.lock"));
 const readLedger = () => page.evaluate(() => JSON.parse(localStorage.getItem("hisab.v1") ?? "null"));
 
 async function addTx(note) {
+  // Quick-add sheet: amount -> category -> (details) note -> Save transaction.
   await page.getByRole("button", { name: "Add transaction" }).first().click();
   await page.locator("#tx-amount").fill("450");
   await page.getByRole("radio").first().click();
+  await page.getByRole("button", { name: /Paid from/i }).click();
   await page.locator("#tx-note").fill(note);
-  await page.locator('button[type="submit"][form="tx-form"]').click();
-  await page.locator('form[id="tx-form"]').waitFor({ state: "detached" });
+  await page.locator('button[type="submit"][form="quick-tx-form"]').click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.locator('form[id="quick-tx-form"]').waitFor({ state: "detached" });
 }
 
 /* --------------------------------------------------------------- 1. setup */
 await page.goto(`${BASE}/`, { waitUntil: "load" });
-await page.waitForTimeout(700);
+await page.waitForTimeout(900);
 await addTx("Dal bhat secret");
 await page.waitForTimeout(400);
 check(/Dal bhat secret/.test(await body()), "ledger has a transaction before locking");
@@ -73,28 +76,34 @@ check(Boolean(cfg?.credentialId) && cfg.v === 1, "lock credential enrolled and s
 check(/Fingerprint lock is on/.test(await body()), "Settings reports the lock as on");
 
 /* ------------------------------------------------------- 2. locked on open */
+const unlockBtn = page.getByRole("button", { name: "Unlock with fingerprint" });
 await page.goto(`${BASE}/`, { waitUntil: "load" });
-await page.getByRole("heading", { name: "Hisab is locked" }).waitFor({ timeout: 15000 });
+await unlockBtn.waitFor({ timeout: 15000 });
 const lockedText = await body();
-check(true, "reloading the app shows the lock screen");
+check(true, "reloading the app shows the clean lock screen with only the fingerprint button");
 check(!/Dal bhat secret/.test(lockedText) && !/Total balance/i.test(lockedText) && !/Rs\./.test(lockedText), "no ledger data or amounts are rendered while locked");
+check(!/Hisab is locked/i.test(lockedText) && !/No PIN/i.test(lockedText), "lock screen shows no paragraphs or heading");
 check((await page.locator("input, select, textarea").count()) === 0, "lock screen has no PIN / passcode / text input at all");
 check((await page.locator("nav").count()) === 0, "bottom navigation and sidebar are not rendered while locked");
-check(/No PIN\. No passcode\. No other way in\./.test(lockedText), "lock screen states there is no fallback");
+// The fingerprint prompt fires on its own shortly after the screen appears.
+const autoTried = await page.waitForFunction(() => document.body.innerText.includes("Check your fingerprint"), null, { timeout: 3000 }).then(() => true).catch(() => false);
+check(autoTried, "the fingerprint prompt is triggered automatically on open");
 
 /* ----------------------------------------------- 3. failed fingerprint only */
+await page.waitForTimeout(600);
 await setVerified(false);
-await page.getByRole("button", { name: /unlock with fingerprint/i }).click();
+await unlockBtn.click();
 await page.locator('main [role="alert"]').waitFor({ timeout: 15000 });
 const failText = await page.locator('main [role="alert"]').innerText();
 check(/fingerprint/i.test(failText), "a rejected fingerprint shows an error and stays locked", failText.replace(/\s+/g, " ").slice(0, 80));
-check(/Hisab is locked/.test(await body()) && !/Dal bhat secret/.test(await body()), "still locked after a failed fingerprint");
+check(/Tap to unlock/.test(await body()) && !/Dal bhat secret/.test(await body()), "still locked after a failed fingerprint");
 check((await page.locator("input").count()) === 0, "no fallback input appears after a failed fingerprint");
+check((await page.getByRole("button", { name: /erase and start over/i }).count()) === 0, "erase link only appears after a long unrecognised attempt");
 
 /* ------------------------------------------------------ 4. good fingerprint */
 await setVerified(true);
-await page.getByRole("button", { name: /unlock with fingerprint/i }).click();
-await page.getByText("Total balance").first().waitFor({ timeout: 15000 });
+await unlockBtn.click();
+await page.getByText(/Available to spend/i).first().waitFor({ timeout: 15000 });
 check(/Dal bhat secret/.test(await body()), "matching fingerprint unlocks and shows the ledger");
 
 /* ------------------------------------------------------------- 5. auto-lock */
@@ -102,19 +111,19 @@ await page.evaluate(() => {
   const realNow = Date.now;
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
   document.dispatchEvent(new Event("visibilitychange"));
-  Date.now = () => realNow() + 61_000;
+  Date.now = () => realNow() + 26_000;
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
   document.dispatchEvent(new Event("visibilitychange"));
 });
-await page.getByRole("heading", { name: "Hisab is locked" }).waitFor({ timeout: 5000 });
-check(!/Dal bhat secret/.test(await body()), "app locks itself after a minute in the background");
+await unlockBtn.waitFor({ timeout: 5000 });
+check(!/Dal bhat secret/.test(await body()), "app locks itself after 20+ seconds in the background");
 await page.reload({ waitUntil: "load" });
-await page.getByRole("heading", { name: "Hisab is locked" }).waitFor({ timeout: 15000 });
+await unlockBtn.waitFor({ timeout: 15000 });
 
 /* ---------------------------------------------------- 6. turning lock off */
 await setVerified(true);
-await page.getByRole("button", { name: /unlock with fingerprint/i }).click();
-await page.getByText("Total balance").first().waitFor({ timeout: 15000 });
+await unlockBtn.click();
+await page.getByText(/Available to spend/i).first().waitFor({ timeout: 15000 });
 // In-app navigation keeps the session unlocked (a full reload would lock again).
 await page.getByRole("link", { name: /^More$/ }).click();
 await page.waitForTimeout(500);
@@ -125,8 +134,8 @@ await page.getByRole("button", { name: /turn off lock/i }).click();
 await page.locator("#app-lock").getByText("Fingerprint lock is off").waitFor({ timeout: 20000 });
 check((await readLock()) === null, "turning the lock off (after a fingerprint check) removes the credential");
 await page.goto(`${BASE}/`, { waitUntil: "load" });
-await page.waitForTimeout(600);
-check(!/Hisab is locked/.test(await body()) && /Dal bhat secret/.test(await body()), "with the lock off the app opens straight to the ledger");
+await page.waitForTimeout(800);
+check(!/Tap to unlock/.test(await body()) && /Dal bhat secret/.test(await body()), "with the lock off the app opens straight to the ledger");
 
 /* ------------------------------------------------------------ 7. erase path */
 await page.goto(`${BASE}/settings`, { waitUntil: "load" });
@@ -134,15 +143,21 @@ await page.waitForTimeout(800);
 await page.getByRole("button", { name: /turn on fingerprint lock/i }).click();
 await page.locator("#app-lock").getByText("Fingerprint lock is on").waitFor({ timeout: 20000 });
 await page.goto(`${BASE}/`, { waitUntil: "load" });
-await page.getByRole("heading", { name: "Hisab is locked" }).waitFor({ timeout: 15000 });
+await unlockBtn.waitFor({ timeout: 15000 });
 await setVerified(false);
-await page.getByRole("button", { name: /erase hisab and start over/i }).click();
+// Two failed attempts reveal the erase link (it stays hidden on the first try).
+await page.waitForTimeout(600);
+await unlockBtn.click();
+await page.locator('main [role="alert"]').waitFor({ timeout: 15000 });
+await unlockBtn.click();
+await page.getByRole("button", { name: /erase and start over/i }).waitFor({ timeout: 15000 });
+await page.getByRole("button", { name: /erase and start over/i }).click();
 await page.getByRole("button", { name: /erase everything/i }).click();
-await page.getByRole("heading", { name: /Start with one entry/i }).waitFor({ timeout: 15000 });
+await page.getByRole("heading", { name: /Add your first expense/i }).waitFor({ timeout: 15000 });
 const afterErase = await readLedger();
 check((await readLock()) === null, "erase removes the lock");
 check(afterErase !== null && afterErase.transactions.length === 0 && !/Dal bhat secret/.test(await body()), "erase deletes the ledger instead of unlocking it");
-check(!/Hisab is locked/.test(await body()), "after erasing, Hisab opens fresh with no lock");
+check(!/Tap to unlock/.test(await body()), "after erasing, Hisab opens fresh with no lock");
 
 /* --------------------------------------------------------- 8. More page row */
 await page.goto(`${BASE}/more`, { waitUntil: "load" });

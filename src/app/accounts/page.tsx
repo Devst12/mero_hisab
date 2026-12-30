@@ -3,7 +3,7 @@
 // Dialog forms copy their values into local state when they open; that sync-on-open is intentional.
 /* eslint-disable react-hooks/set-state-in-effect */
 
-import { PencilSimple, Plus, Trash, Wallet } from "@phosphor-icons/react";
+import { Eye, EyeSlash, PencilSimple, Plus, Trash, Wallet } from "@phosphor-icons/react";
 import { useEffect, useState, type FormEvent } from "react";
 import { AccountIcon } from "@/components/category-icon";
 import { PageHeader, PageSkeleton } from "@/components/page-header";
@@ -11,7 +11,8 @@ import { useToast } from "@/components/toast";
 import { Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Modal, inputClass } from "@/components/ui";
 import { cn } from "@/lib/cn";
 import { formatNpr } from "@/lib/format";
-import { accountBalance, totalBalance } from "@/lib/selectors";
+import { spendableAccounts } from "@/lib/autosave";
+import { accountBalance, savedBalance, totalBalance } from "@/lib/selectors";
 import { useFin } from "@/lib/store";
 import { ACCOUNT_COLORS, ACCOUNT_TYPE_LABEL, type Account, type AccountType } from "@/lib/types";
 
@@ -31,6 +32,7 @@ export default function AccountsPage() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Account | null>(null);
   const [deleting, setDeleting] = useState<Account | null>(null);
+  const [showSave, setShowSave] = useState(false);
 
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("bank");
@@ -57,6 +59,9 @@ export default function AccountsPage() {
   if (!ready) return <PageSkeleton />;
 
   const total = totalBalance(state);
+  const spendable = spendableAccounts(state);
+  const vault = state.accounts.find((a) => a.vault);
+  const saved = savedBalance(state);
   const openNew = () => {
     setEditing(null);
     setOpen(true);
@@ -100,7 +105,7 @@ export default function AccountsPage() {
     <div className="animate-fade">
       <PageHeader
         title="Accounts"
-        subtitle="Cash, bank and digital wallets. Each balance is its opening balance plus every transaction you record."
+        subtitle="Where your money lives. Add one for each bank, wallet or cash you use — the balance updates with every entry."
         actions={
           <Button onClick={openNew}>
             <Plus size={16} weight="bold" /> Add account
@@ -119,12 +124,38 @@ export default function AccountsPage() {
           </div>
         </div>
         <p className="max-w-[42ch] text-xs leading-relaxed text-muted">
-          Transfers move money between accounts without changing your total. Opening balances let you start from what is
-          in each account today.
+          Spendable money across your accounts. Money you set aside is kept in the hidden Save account below.
         </p>
       </Card>
 
-      {state.accounts.length === 0 ? (
+      {vault ? (
+        <section className="mb-5 rounded-[28px] border border-line bg-sidebar p-5 text-cream" aria-label="Hidden Save account">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 text-[#f0c36b]">
+                <span className="font-display text-[20px] leading-none font-semibold">Rs</span>
+              </span>
+              <div>
+                <p className="text-sm font-semibold">Save · hidden account</p>
+                <p className="mt-0.5 text-xs text-cream/60">Only automatic savings go in here. It stays out of your spendable total.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSave((v) => !v)}
+              aria-label={showSave ? "Hide Save balance" : "Show Save balance"}
+              aria-pressed={showSave}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-cream/70 transition hover:bg-white/10 hover:text-cream"
+            >
+              {showSave ? <Eye size={19} /> : <EyeSlash size={19} />}
+            </button>
+          </div>
+          <p className="tnum font-display mt-4 text-[38px] leading-none font-semibold tracking-tight">{showSave ? fmt(saved) : "Rs. •••••"}</p>
+          <p className="mt-2 text-xs text-cream/55">To take money out, record a Transfer from Save to one of your other accounts.</p>
+        </section>
+      ) : null}
+
+      {spendable.length === 0 ? (
         <Card>
           <EmptyState
             icon={<Wallet size={22} />}
@@ -139,7 +170,7 @@ export default function AccountsPage() {
         </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {state.accounts.map((account) => {
+          {spendable.map((account) => {
             const balance = accountBalance(account, state.transactions);
             const count = state.transactions.filter((t) => t.accountId === account.id || t.toAccountId === account.id).length;
             return (

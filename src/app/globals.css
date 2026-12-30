@@ -138,6 +138,17 @@ body {
   }
 }
 
+@keyframes pulse-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
 @keyframes shimmer {
   0% {
     background-position: -400px 0;
@@ -177,5 +188,12 @@ body {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+  }
+}
+
+/* Phone-first sheet: slides up from the bottom edge like a native action sheet. */
+@media (max-width: 639px) {
+  .sheet-panel {
+    animation: sheet-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 }

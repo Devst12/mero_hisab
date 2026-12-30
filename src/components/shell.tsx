@@ -1,8 +1,10 @@
 "use client";
 
 import {
+  ArrowCircleUp,
   ArrowsClockwise,
-  ArrowsLeftRight,
+  Bell,
+  BellRinging,
   ChartLineUp,
   CloudCheck,
   CloudSlash,
@@ -12,21 +14,26 @@ import {
   Flag,
   GearSix,
   House,
+  List,
   Plus,
   Target,
   Wallet,
   WarningCircle,
+  X,
   type Icon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BS_MONTHS_EN, formatBsNepali, fromBsKey, todayBs, toBsKey, weekdayName, type BsDate } from "@/lib/bs";
 import { cn } from "@/lib/cn";
 import { useFin } from "@/lib/store";
+import type { Transaction } from "@/lib/types";
 import { LockScreen, LockSplash, useAppLock } from "./app-lock";
 import { usePwa } from "./pwa";
-import { TransactionModal } from "./transaction-modal";
+import { QuickAddSheet } from "./quick-add";
+import { QUICK_ADD_EVENT } from "./settings-provider";
+import { IconButton } from "./ui";
 
 interface NavItem {
   href: string;
@@ -36,7 +43,7 @@ interface NavItem {
 
 const SIDEBAR_NAV: NavItem[] = [
   { href: "/", label: "Home", icon: House },
-  { href: "/transactions", label: "Activity", icon: ArrowsLeftRight },
+  { href: "/transactions", label: "Activity", icon: List },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/budgets", label: "Budgets", icon: Target },
   { href: "/goals", label: "Goals", icon: Flag },
@@ -67,7 +74,7 @@ function Brand({ tone = "dark" }: { tone?: "dark" | "light" }) {
   );
 }
 
-function SidebarBody({ today, onNavigate }: { today: BsDate | null; onNavigate?: () => void }) {
+function SidebarBody({ today, onAdd, onNavigate }: { today: BsDate | null; onAdd: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { state, setSettings } = useFin();
   const { online } = usePwa();
@@ -81,10 +88,10 @@ function SidebarBody({ today, onNavigate }: { today: BsDate | null; onNavigate?:
 
       <button
         type="button"
-        onClick={() => window.dispatchEvent(new Event("hisab-quick-add"))}
+        onClick={onAdd}
         className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-full bg-cream text-sm font-semibold text-sidebar transition hover:bg-white active:scale-[0.98]"
       >
-        <Plus size={17} weight="bold" /> Add transaction
+        <Plus size={17} weight="bold" /> Add expense
       </button>
 
       <nav className="mt-6 flex flex-col gap-0.5" aria-label="Main">
@@ -192,6 +199,10 @@ function BottomTab({
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
+  return <Shell>{children}</Shell>;
+}
+
+function Shell({ children }: { children: ReactNode }) {
   const todayKey = useSyncExternalStore(
     subscribeToNothing,
     () => toBsKey(todayBs()),
@@ -199,19 +210,50 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   const today: BsDate | null = todayKey ? fromBsKey(todayKey) : null;
   const pathname = usePathname();
-  const { state, ready, storageOk, setSettings } = useFin();
+  const { state, ready, storageOk, setSettings, notices, unread, markNoticesRead, dismissNotice } = useFin();
   const { online } = usePwa();
   const lock = useAppLock();
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [noticesOpen, setNoticesOpen] = useState(false);
   const hidden = state.settings.hideAmounts;
   const moreActive = MORE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  const unlocked = lock.status === "unlocked";
+  console.log("DBG Shell state snapshot", { addOpen, editing: editing ? editing.id : null, unlocked, noticesOpen });
 
-  // The desktop sidebar button asks the shell to open the quick-add sheet.
-  useEffect(() => {
-    const onQuickAdd = () => setAddOpen(true);
-    window.addEventListener("hisab-quick-add", onQuickAdd);
-    return () => window.removeEventListener("hisab-quick-add", onQuickAdd);
+  const openAdd = useCallback((tx: Transaction | null) => {
+    console.log("DBG openAdd", tx ? tx.id : null);
+    window.__dbgSet = true;
+    setEditing(tx);
+    setAddOpen(true);
+    console.log("DBG openAdd after setters");
+    queueMicrotask(() => console.log("DBG openAdd microtask", JSON.stringify(window.__dbgState)));
+    setTimeout(() => console.log("DBG openAdd timeout fired", JSON.stringify(window.__dbgState)), 0);
   }, []);
+  const dbgRenderKey = `${addOpen}-${editing ? editing.id : "none"}-${unlocked}`;
+  console.log("DBG Shell render", dbgRenderKey);
+  if (typeof window !== "undefined") {
+    window.__dbgState = { addOpen, editing: editing ? editing.id : null, unlocked };
+    (window as unknown as Record<string, unknown>).__dbg = { addOpen, editing, unlocked };
+  }
+  useEffect(() => {
+    console.log("DBG Shell committed", dbgRenderKey);
+  });
+
+  // Any page can ask for the sheet to open (new entry or editing a transaction).
+  useEffect(() => {
+    const onQuickAdd = (event: Event) => {
+      const tx = (event as CustomEvent<Transaction | null | undefined>).detail;
+      openAdd(tx ?? null);
+    };
+    window.addEventListener(QUICK_ADD_EVENT, onQuickAdd);
+    return () => window.removeEventListener(QUICK_ADD_EVENT, onQuickAdd);
+  }, [openAdd]);
+
+  const openNotices = () => {
+    setNoticesOpen(true);
+    markNoticesRead();
+  };
 
   // Fingerprint lock: nothing from the ledger is rendered until it is unlocked.
   if (lock.status === "loading") return <LockSplash />;
@@ -220,7 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-[100dvh]">
       <aside className="sticky top-0 hidden h-[100dvh] w-[268px] shrink-0 bg-sidebar px-4 py-5 lg:block">
-        <SidebarBody today={today} />
+        <SidebarBody today={today} onAdd={() => openAdd(null)} />
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -232,12 +274,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
             <span className="font-display text-[24px] leading-none font-semibold text-ink">Hisab</span>
           </Link>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             {!online ? (
               <span className="mr-1 inline-flex h-8 items-center gap-1.5 rounded-full bg-brand-soft px-2.5 text-[11px] font-semibold text-brand-deep">
                 <CloudSlash size={14} /> Offline
               </span>
             ) : null}
+            <button
+              type="button"
+              onClick={openNotices}
+              aria-label={unread > 0 ? `Notifications, ${unread} new` : "Notifications"}
+              className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-soft transition hover:bg-ink/[0.06] hover:text-ink"
+            >
+              {unread > 0 ? <BellRinging size={21} weight="fill" className="text-brand" /> : <Bell size={21} />}
+              {unread > 0 ? (
+                <span className="tnum absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-expense px-1 text-[10px] leading-none font-bold text-white ring-2 ring-paper">
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              ) : null}
+            </button>
             <button
               type="button"
               onClick={() => setSettings({ hideAmounts: !hidden })}
@@ -249,6 +304,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </header>
+
+        {/* Desktop top strip with the notification bell */}
+        <div className="hidden justify-end px-10 pt-5 lg:flex">
+          <button
+            type="button"
+            onClick={openNotices}
+            aria-label={unread > 0 ? `Notifications, ${unread} new` : "Notifications"}
+            className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-ink-soft transition hover:bg-ink/[0.06] hover:text-ink"
+          >
+            {unread > 0 ? <BellRinging size={21} weight="fill" className="text-brand" /> : <Bell size={21} />}
+            {unread > 0 ? (
+              <span className="tnum absolute top-0.5 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-expense px-1 text-[10px] leading-none font-bold text-white ring-2 ring-paper">
+                {unread > 9 ? "9+" : unread}
+              </span>
+            ) : null}
+          </button>
+        </div>
 
         {!online ? (
           <div className="flex items-start gap-2.5 bg-brand-soft px-4 py-2.5 text-[12px] leading-snug font-medium text-brand-deep sm:px-6 lg:px-10" role="status">
@@ -264,7 +336,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         ) : null}
 
-        <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pt-4 pb-[calc(6.5rem+var(--safe-bottom))] sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">{children}</main>
+        <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pt-3 pb-[calc(6.5rem+var(--safe-bottom))] sm:px-6 lg:px-10 lg:pt-2 lg:pb-12">{children}</main>
       </div>
 
       {/* Phone bottom navigation */}
@@ -274,11 +346,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <div className="mx-auto grid h-[62px] max-w-lg grid-cols-5 items-stretch px-2">
           <BottomTab href="/" label="Home" icon={House} active={pathname === "/"} />
-          <BottomTab href="/transactions" label="Activity" icon={ArrowsLeftRight} active={isActive(pathname, "/transactions")} />
+          <BottomTab href="/transactions" label="Activity" icon={List} active={isActive(pathname, "/transactions")} />
           <div className="flex flex-col items-center justify-end pb-1.5">
             <button
               type="button"
-              onClick={() => setAddOpen(true)}
+              onClick={() => openAdd(null)}
               aria-label="Add transaction"
               className="-mt-7 flex h-14 w-14 items-center justify-center rounded-full bg-expense text-white shadow-[0_10px_22px_-8px_rgba(201,42,62,0.75)] ring-4 ring-paper transition active:scale-95"
             >
@@ -292,7 +364,118 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="h-[var(--safe-bottom)]" />
       </nav>
 
-      <TransactionModal open={addOpen} onClose={() => setAddOpen(false)} />
+      {/* Only mount the ledger UI and its panels once unlocked. */}
+      {unlocked ? (
+        <>
+          <QuickAddSheet
+            open={addOpen}
+            editing={editing}
+            onClose={() => {
+              setAddOpen(false);
+              setEditing(null);
+            }}
+          />
+          <NotificationsPanel
+            open={noticesOpen}
+            onClose={() => setNoticesOpen(false)}
+            notices={notices}
+            onDismiss={dismissNotice}
+          />
+        </>
+      ) : null}
     </div>
+  );
+}
+
+function NotificationsPanel({
+  open,
+  onClose,
+  notices,
+  onDismiss,
+}: {
+  open: boolean;
+  onClose: () => void;
+  notices: ReturnType<typeof useFin>["notices"];
+  onDismiss: (id: number) => void;
+}) {
+  return (
+    <aside
+      className={cn(
+        "fixed inset-0 z-50 flex justify-end transition lg:inset-y-0 lg:left-auto",
+        open ? "pointer-events-auto" : "pointer-events-none",
+      )}
+      aria-hidden={!open}
+    >
+      <div
+        className={cn("absolute inset-0 bg-sidebar/45 backdrop-blur-[2px] transition-opacity", open ? "opacity-100" : "opacity-0")}
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <section
+        role="dialog"
+        aria-modal="true"
+        aria-label="Notifications"
+        className={cn(
+          "relative flex h-full w-full max-w-md flex-col bg-paper shadow-[-20px_0_60px_-20px_rgba(16,36,31,0.5)] transition-transform duration-300 ease-out",
+          open ? "translate-x-0" : "translate-x-full",
+        )}
+      >
+        <header className="flex items-center justify-between gap-3 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-3">
+          <div>
+            <h2 className="font-display text-[30px] leading-none font-semibold text-ink">Notifications</h2>
+            <p className="mt-1 text-xs text-muted">Saving updates from Hisab</p>
+          </div>
+          <IconButton label="Close notifications" onClick={onClose}>
+            <X size={18} weight="bold" />
+          </IconButton>
+        </header>
+        <div className="flex-1 overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          {notices.length === 0 ? (
+            <div className="mt-10 flex flex-col items-center text-center">
+              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-surface-2 text-brand">
+                <Bell size={28} />
+              </span>
+              <p className="mt-4 text-sm font-semibold text-ink">Nothing yet</p>
+              <p className="mt-1 max-w-[30ch] text-[13px] leading-relaxed text-ink-soft">
+                When a daily or expense saving moves money into Save, it shows up here.
+              </p>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-2.5">
+              {notices.map((n) => (
+                <li
+                  key={n.id}
+                  className={cn(
+                    "flex items-start gap-3 rounded-[22px] border p-4",
+                    n.kind === "pass" ? "border-warn/25 bg-warn-soft" : "border-line bg-surface",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex h-10 w-10 shrink-0 items-center justify-center rounded-full",
+                      n.kind === "pass" ? "bg-warn text-white" : "bg-brand-soft text-brand-deep",
+                    )}
+                  >
+                    {n.kind === "pass" ? <WarningCircle size={19} weight="fill" /> : <ArrowCircleUp size={20} weight="fill" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-semibold text-ink">{n.title}</span>
+                    <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">{n.body}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onDismiss(n.id)}
+                    aria-label={`Dismiss ${n.title}`}
+                    className="rounded-full p-1.5 text-muted transition hover:bg-ink/[0.06] hover:text-ink"
+                  >
+                    <X size={14} weight="bold" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+    </aside>
   );
 }

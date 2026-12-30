@@ -14,6 +14,8 @@ export interface Account extends Syncable {
   /** Balance the account started with before any tracked transaction. */
   openingBalance: number;
   color: string;
+  /** The hidden Save account: it receives automatic savings and stays out of the total balance. */
+  vault?: boolean;
 }
 
 export interface Category extends Syncable {
@@ -41,6 +43,10 @@ export interface Transaction extends Syncable {
   date: string;
   note: string;
   createdAt: number;
+  /** Set on a saving transfer Hisab created for an expense: the id of that expense. */
+  autoSaveOf?: string | null;
+  /** True on the once-a-day transfer from the main account into the Save account. */
+  autoDaily?: boolean;
 }
 
 export interface Goal extends Syncable {
@@ -53,12 +59,27 @@ export interface Goal extends Syncable {
   color: string;
 }
 
+/** Rules that move money into the hidden Save account without any extra taps. */
+export interface AutoSaveSettings {
+  /** Master switch for every automatic saving rule. */
+  enabled: boolean;
+  /** Rupees moved from the main account into Save, once per BS day when Hisab is opened. */
+  dailyAmount: number;
+  /** Percent of every expense moved into Save as a linked transfer. */
+  percent: number;
+  /** Round every expense up to the next Rs. 10 and save the difference. */
+  roundUp: boolean;
+  /** BS date key of the last day the daily save was handled, so it never runs twice. */
+  lastDailyDate: string | null;
+}
+
 export interface Settings {
   name: string;
   /** Replace amounts with dots for privacy. Kept per device and never synced. */
   hideAmounts: boolean;
   /** Show Devanagari numerals for dates. */
   nepaliNumerals: boolean;
+  autoSave: AutoSaveSettings;
 }
 
 export interface FinState {

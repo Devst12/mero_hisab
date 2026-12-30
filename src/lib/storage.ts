@@ -1,5 +1,6 @@
 import { isValidBs, fromBsKey, formatBsDayMonth } from "./bs";
-import type { Account, Category, FinState, Goal, Transaction } from "./types";
+import { DEFAULT_NAME, defaultAutoSave, emptyState, ensureVault } from "./defaults";
+import type { Account, AutoSaveSettings, Category, FinState, Goal, Transaction } from "./types";
 
 export const STORAGE_KEY = "hisab.v1";
 
@@ -33,6 +34,7 @@ function parseAccount(v: unknown): Account | null {
     type: v.type as Account["type"],
     openingBalance: v.openingBalance,
     color: typeof v.color === "string" ? v.color : "#1B5E4F",
+    vault: v.vault === true || undefined,
     updatedAt: readUpdatedAt(v.updatedAt),
   };
 }
@@ -78,6 +80,8 @@ function parseTransaction(v: unknown): Transaction | null {
     note: typeof v.note === "string" ? v.note : "",
     createdAt: isFiniteNumber(v.createdAt) ? v.createdAt : Date.now(),
     updatedAt: readUpdatedAt(v.updatedAt),
+    autoSaveOf: type === "transfer" && typeof v.autoSaveOf === "string" && v.autoSaveOf ? v.autoSaveOf : null,
+    autoDaily: type === "transfer" && v.autoDaily === true ? true : undefined,
   };
 }
 
@@ -93,6 +97,20 @@ function parseGoal(v: unknown): Goal | null {
     deadline: validDateKey(v.deadline) ? v.deadline : null,
     color: typeof v.color === "string" ? v.color : "#1B5E4F",
     updatedAt: readUpdatedAt(v.updatedAt),
+  };
+}
+
+function parseAutoSave(raw: unknown): AutoSaveSettings {
+  const base = defaultAutoSave();
+  if (!isRecord(raw)) return base;
+  const clamp = (value: unknown, min: number, max: number, fallback: number) =>
+    isFiniteNumber(value) ? Math.min(max, Math.max(min, value)) : fallback;
+  return {
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : base.enabled,
+    dailyAmount: Math.round(clamp(raw.dailyAmount, 0, 100_000_000, base.dailyAmount)),
+    percent: Math.round(clamp(raw.percent, 0, 100, base.percent) * 100) / 100,
+    roundUp: raw.roundUp === true,
+    lastDailyDate: validDateKey(raw.lastDailyDate) ? raw.lastDailyDate : null,
   };
 }
 
@@ -116,7 +134,8 @@ export function parseState(raw: unknown): FinState | null {
   const tombstones = parseTombstones(raw.tombstones);
   // A deleted record should never come back just because an older copy still lists it.
   const alive = <T extends { id: string; updatedAt?: number }>(item: T) => !(tombstones[item.id] && tombstones[item.id] > (item.updatedAt ?? 0));
-  const liveAccounts = accounts.filter(alive);
+  // Every ledger has the hidden Save account; older ones get it added on load.
+  const liveAccounts = ensureVault(accounts.filter(alive));
   const liveCategories = categories.filter(alive);
   if (liveAccounts.length === 0 || liveCategories.length === 0) return null;
   const accountIds = new Set(liveAccounts.map((a) => a.id));
@@ -140,10 +159,45 @@ export function parseState(raw: unknown): FinState | null {
       name: typeof s.name === "string" ? s.name : "",
       hideAmounts: s.hideAmounts === true,
       nepaliNumerals: s.nepaliNumerals === true,
+      autoSave: parseAutoSave(s.autoSave),
     },
     settingsUpdatedAt: readUpdatedAt(raw.settingsUpdatedAt),
     tombstones,
   };
+}
+
+const LEGACY_DEFAULT_ACCOUNT_IDS = ["acc_cash", "acc_nabil", "acc_esewa", "acc_khalti"];
+
+/**
+ * Cleans up what older builds left behind: four demo accounts, preset budgets and an
+ * empty name. Only touches a ledger that has never been used (no transactions, no goals).
+ */
+function migrateLoaded(state: FinState): FinState {
+  const spendable = state.accounts.filter((a) => !a.vault);
+  const legacyAccounts =
+    spendable.length === LEGACY_DEFAULT_ACCOUNT_IDS.length &&
+    LEGACY_DEFAULT_ACCOUNT_IDS.every((id) => spendable.some((a) => a.id === id)) &&
+    spendable.every((a) => a.openingBalance === 0);
+  const untouched = state.transactions.length === 0 && state.goals.length === 0;
+
+  if (untouched && legacyAccounts) {
+    const fresh = emptyState();
+    return {
+      ...fresh,
+      settings: {
+        ...fresh.settings,
+        name: state.settings.name.trim() || fresh.settings.name,
+        hideAmounts: state.settings.hideAmounts,
+        nepaliNumerals: state.settings.nepaliNumerals,
+      },
+      tombstones: state.tombstones,
+    };
+  }
+
+  if (!state.settings.name && state.settingsUpdatedAt === undefined) {
+    return { ...state, settings: { ...state.settings, name: DEFAULT_NAME } };
+  }
+  return state;
 }
 
 export function loadState(): FinState | null {
@@ -151,7 +205,8 @@ export function loadState(): FinState | null {
   try {
     const text = window.localStorage.getItem(STORAGE_KEY);
     if (!text) return null;
-    return parseState(JSON.parse(text));
+    const parsed = parseState(JSON.parse(text));
+    return parsed ? migrateLoaded(parsed) : null;
   } catch {
     return null;
   }

@@ -3,10 +3,11 @@
 import { MagnifyingGlass, Plus, Receipt, X } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { PageHeader, PageSkeleton } from "@/components/page-header";
-import { TransactionModal } from "@/components/transaction-modal";
+import { openQuickAdd } from "@/components/settings-provider";
 import { TransactionRow } from "@/components/transaction-row";
 import { Button, Card, ConfirmDialog, EmptyState, Segmented, inputClass } from "@/components/ui";
-import { BS_MONTHS_EN, bsMonthKey, bsMonthKeyOf, formatBsDayMonth, fromBsKey, todayBs, toBsKey, weekdayName } from "@/lib/bs";
+import { BS_MONTHS_EN, bsMonthKey, bsMonthKeyOf, formatBsDayMonth, fromBsKey, todayBs, weekdayName } from "@/lib/bs";
+import { isAutoSaving } from "@/lib/autosave";
 import { cn } from "@/lib/cn";
 import { monthsWithTransactions, sortByDateDesc } from "@/lib/selectors";
 import { useFin } from "@/lib/store";
@@ -29,9 +30,8 @@ export default function TransactionsPage() {
   const [monthFilter, setMonthFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [accountFilter, setAccountFilter] = useState<string>("all");
-  const [txOpen, setTxOpen] = useState(false);
-  const [editing, setEditing] = useState<Transaction | null>(null);
   const [deleting, setDeleting] = useState<Transaction | null>(null);
+  const [showAuto, setShowAuto] = useState(false);
 
   const monthOptions = useMemo(() => {
     const keys = new Set(monthsWithTransactions(state.transactions));
@@ -47,7 +47,10 @@ export default function TransactionsPage() {
   const hasAny = state.transactions.length > 0;
   const needle = query.trim().toLowerCase();
 
+  const autoCount = state.transactions.filter(isAutoSaving).length;
   const filtered = state.transactions.filter((tx) => {
+    if (!showAuto && isAutoSaving(tx)) return false;
+    if (typeFilter !== "transfer" && isAutoSaving(tx)) return false;
     if (typeFilter !== "all" && tx.type !== typeFilter) return false;
     if (monthFilter !== "all" && bsMonthKey(tx.date) !== monthFilter) return false;
     if (categoryFilter !== "all" && tx.categoryId !== categoryFilter) return false;
@@ -80,7 +83,7 @@ export default function TransactionsPage() {
   const sumExpense = filtered.reduce((s, t) => s + (t.type === "expense" ? t.amount : 0), 0);
 
   const filtersActive =
-    needle !== "" || typeFilter !== "all" || monthFilter !== "all" || categoryFilter !== "all" || accountFilter !== "all";
+    needle !== "" || typeFilter !== "all" || monthFilter !== "all" || categoryFilter !== "all" || accountFilter !== "all" || showAuto;
 
   const clearFilters = () => {
     setQuery("");
@@ -88,16 +91,12 @@ export default function TransactionsPage() {
     setMonthFilter("all");
     setCategoryFilter("all");
     setAccountFilter("all");
+    setShowAuto(false);
   };
 
-  const openNew = () => {
-    setEditing(null);
-    setTxOpen(true);
-  };
-  const openEdit = (tx: Transaction) => {
-    setEditing(tx);
-    setTxOpen(true);
-  };
+  // The shell owns the one quick-add sheet; this page only asks it to open.
+  const openNew = () => openQuickAdd(null);
+  const openEdit = (tx: Transaction) => openQuickAdd(tx);
 
   const categoryOptions = state.categories.filter((c) => typeFilter === "all" || c.type === typeFilter);
 
@@ -167,11 +166,28 @@ export default function TransactionsPage() {
                 <option value="all">All accounts</option>
                 {state.accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {a.vault ? `${a.name} (hidden)` : a.name}
                   </option>
                 ))}
               </select>
             </div>
+
+            {autoCount > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowAuto((v) => !v)}
+                aria-pressed={showAuto}
+                className={cn(
+                  "mt-3 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition active:scale-[0.98]",
+                  showAuto ? "border-brand bg-brand-soft text-brand-deep" : "border-line bg-surface text-ink-soft hover:border-line-strong hover:text-ink",
+                )}
+              >
+                <span className={cn("relative h-4 w-7 rounded-full transition", showAuto ? "bg-brand" : "bg-line-strong")} aria-hidden="true">
+                  <span className={cn("absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform", showAuto ? "translate-x-3.5" : "translate-x-0.5")} />
+                </span>
+                Show auto-saved transfers ({autoCount})
+              </button>
+            ) : null}
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[13px]">
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-soft">
@@ -250,13 +266,6 @@ export default function TransactionsPage() {
           )}
         </>
       )}
-
-      <TransactionModal
-        open={txOpen}
-        onClose={() => setTxOpen(false)}
-        editing={editing}
-        defaultDate={monthFilter !== "all" ? `${monthFilter}-${String(Math.min(today.d, 28)).padStart(2, "0")}` : toBsKey(today)}
-      />
 
       <ConfirmDialog
         open={deleting !== null}

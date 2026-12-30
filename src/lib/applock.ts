@@ -3,13 +3,21 @@
 // screen lock; only a fingerprint enrolled on the phone can satisfy the prompt.
 
 export const LOCK_KEY = "hisab.lock";
-const STORAGE_KEY = "hisab.v1";
-const DEVICE_KEY = "hisab.device";
-const LAST_SYNC_KEY = "hisab.sync.last";
-const INSTALL_KEY = "hisab.install.dismissed";
+/** Every Hisab key on the device; erasing from the lock screen removes all of them. */
+const ERASE_KEYS = [
+  "hisab.v1",
+  "hisab.lock",
+  "hisab.device",
+  "hisab.sync.last",
+  "hisab.install.dismissed",
+  "hisab.notices",
+  "hisab.notices.seen",
+];
 
-/** How long the app may sit in the background before it locks again. */
-export const LOCK_AFTER_MS = 60_000;
+/** The app locks again after this long out of sight. */
+export const LOCK_AFTER_MS = 20_000;
+/** After this long of failed attempts the lock screen offers the erase link. */
+export const UNRECOGNISED_AFTER_MS = 8_000;
 
 export interface LockConfig {
   v: 1;
@@ -22,10 +30,13 @@ export type LockErrorCode = "failed" | "unavailable" | "insecure" | "storage" | 
 
 export class LockError extends Error {
   code: LockErrorCode;
-  constructor(code: LockErrorCode, message: string) {
+  /** True when the prompt itself failed because the fingerprint was not recognised or it was cancelled. */
+  notRecognised: boolean;
+  constructor(code: LockErrorCode, message: string, notRecognised = false) {
     super(message);
     this.name = "LockError";
     this.code = code;
+    this.notRecognised = notRecognised;
   }
 }
 
@@ -69,12 +80,20 @@ export function lockStorageWorks(): boolean {
   }
 }
 
+function keysEndingWith(prefix: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < window.localStorage.length; i++) {
+    const key = window.localStorage.key(i);
+    if (key && key.startsWith(prefix)) out.push(key);
+  }
+  return out;
+}
+
 /** Removes the ledger, the lock and every other Hisab key on this device. */
 export function eraseEverything(): void {
   try {
-    for (const key of [STORAGE_KEY, LOCK_KEY, DEVICE_KEY, LAST_SYNC_KEY, INSTALL_KEY]) {
-      window.localStorage.removeItem(key);
-    }
+    for (const key of ERASE_KEYS) window.localStorage.removeItem(key);
+    for (const key of keysEndingWith("hisab.")) window.localStorage.removeItem(key);
   } catch {
     // Nothing else can be done if storage is blocked.
   }
@@ -208,9 +227,9 @@ function unlockError(error: unknown): LockError {
     return new LockError("unavailable", "No fingerprint is set up on this phone any more.");
   }
   if (name === "NotAllowedError" || name === "AbortError") {
-    return new LockError("failed", "Fingerprint not recognised or the prompt was dismissed. Touch the sensor and try again.");
+    return new LockError("failed", "Fingerprint not recognised. Tap and try again.", true);
   }
-  return new LockError("failed", "Fingerprint check failed. Touch the sensor and try again.");
+  return new LockError("failed", "Fingerprint check failed. Tap and try again.");
 }
 
 /**
@@ -237,7 +256,7 @@ export async function verifyFingerprint(config: LockConfig): Promise<void> {
   }
 
   if (!assertion) {
-    throw new LockError("failed", "Fingerprint not recognised or the prompt was dismissed. Touch the sensor and try again.");
+    throw new LockError("failed", "Fingerprint not recognised. Tap and try again.", true);
   }
   if (toBase64Url(assertion.rawId) !== config.credentialId) {
     throw new LockError("mismatch", "That fingerprint belongs to a different setup. Only the fingerprint enrolled for Hisab can unlock it.");
@@ -247,6 +266,6 @@ export async function verifyFingerprint(config: LockConfig): Promise<void> {
   const flags = new Uint8Array(response.authenticatorData)[32] ?? 0;
   const userVerified = (flags & 0x04) !== 0;
   if (!userVerified) {
-    throw new LockError("failed", "The phone did not confirm it was you with a fingerprint. Touch the sensor and try again.");
+    throw new LockError("failed", "Fingerprint not recognised. Tap and try again.", true);
   }
 }

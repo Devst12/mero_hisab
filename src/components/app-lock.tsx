@@ -8,6 +8,7 @@ import { Fingerprint, WarningCircle } from "@phosphor-icons/react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   LOCK_AFTER_MS,
+  UNRECOGNISED_AFTER_MS,
   LockError,
   enrollFingerprint,
   eraseEverything,
@@ -16,8 +17,9 @@ import {
   verifyFingerprint,
   type LockConfig,
 } from "@/lib/applock";
+import { cn } from "@/lib/cn";
 import { getDevice } from "@/lib/sync";
-import { Button, ConfirmDialog } from "./ui";
+import { ConfirmDialog } from "./ui";
 
 export type LockStatus = "loading" | "off" | "locked" | "unlocked";
 
@@ -26,6 +28,8 @@ interface AppLockValue {
   config: LockConfig | null;
   busy: boolean;
   error: string | null;
+  /** True when nothing was recognised for a while; the lock screen then says so. */
+  unrecognised: boolean;
   enable(): Promise<boolean>;
   disable(): Promise<boolean>;
   unlock(): Promise<boolean>;
@@ -43,13 +47,20 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
   const [config, setConfig] = useState<LockConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unrecognised, setUnrecognised] = useState(false);
   const configRef = useRef<LockConfig | null>(null);
+  const attempts = useRef(0);
+  const firstTryAt = useRef(0);
 
   useEffect(() => {
     const stored = readLockConfig();
     configRef.current = stored;
     setConfig(stored);
+    console.log("DBG lock initial read", stored ? "locked" : "off");
     setStatus(stored ? "locked" : "off");
+    setTimeout(() => {
+      console.log("DBG lock 500ms later", JSON.stringify((window as unknown as Record<string, unknown>).__dbgLock));
+    }, 500);
   }, []);
 
   // Lock again after the app has been out of sight for a while, or when the page
@@ -107,11 +118,21 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
     }
     setBusy(true);
     setError(null);
+    const started = Date.now();
+    if (attempts.current === 0) firstTryAt.current = started;
     try {
       await verifyFingerprint(current);
+      attempts.current = 0;
+      setUnrecognised(false);
+      setError(null);
       setStatus("unlocked");
       return true;
     } catch (err) {
+      attempts.current += 1;
+      const longEnough = Date.now() - firstTryAt.current >= UNRECOGNISED_AFTER_MS;
+      if (attempts.current >= 2 || (err instanceof LockError && err.notRecognised && longEnough)) {
+        setUnrecognised(true);
+      }
       setError(messageOf(err, "Fingerprint check failed. Touch the sensor and try again."));
       return false;
     } finally {
@@ -150,9 +171,12 @@ export function AppLockProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AppLockValue>(
-    () => ({ status, config, busy, error, enable, disable, unlock, erase }),
-    [status, config, busy, error, enable, disable, unlock, erase],
+    () => ({ status, config, busy, error, unrecognised, enable, disable, unlock, erase }),
+    [status, config, busy, error, unrecognised, enable, disable, unlock, erase],
   );
+  if (typeof window !== "undefined") {
+    (window as unknown as Record<string, unknown>).__dbgLock = { status, busy, error, unrecognised };
+  }
 
   return <AppLockContext.Provider value={value}>{children}</AppLockContext.Provider>;
 }
@@ -177,76 +201,73 @@ export function LockSplash() {
 }
 
 export function LockScreen() {
-  const { busy, error, unlock, erase } = useAppLock();
+  const { busy, error, unrecognised, unlock, erase } = useAppLock();
   const [confirmErase, setConfirmErase] = useState(false);
 
+  // Trying the fingerprint as soon as the screen appears saves a tap; the button stays as the manual retry.
+  const tried = useRef(false);
+  useEffect(() => {
+    if (tried.current) return;
+    tried.current = true;
+    const timer = window.setTimeout(() => void unlock(), 350);
+    return () => window.clearTimeout(timer);
+    // Only on mount: later renders must not re-trigger the prompt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
-    <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-paper">
+    <div className="relative flex min-h-[100dvh] flex-col overflow-hidden bg-sidebar">
       <div
-        className="pointer-events-none absolute inset-0 opacity-70"
+        className="pointer-events-none absolute inset-0"
         aria-hidden="true"
         style={{
           background:
-            "radial-gradient(120% 70% at 50% -10%, var(--color-brand-soft) 0%, transparent 55%), radial-gradient(90% 50% at 50% 115%, var(--color-surface-2) 0%, transparent 60%)",
+            "radial-gradient(90% 55% at 50% 0%, rgb(217 146 18 / 0.16) 0%, transparent 60%), radial-gradient(100% 60% at 50% 110%, rgb(27 94 79 / 0.55) 0%, transparent 65%)",
         }}
       />
-      <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col px-6 pt-[max(1.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <header className="flex items-center justify-center gap-2.5">
-          <span className="np flex h-10 w-10 items-center justify-center rounded-[14px] bg-sidebar text-[18px] leading-none font-bold text-cream">
-            हि
-          </span>
-          <span className="font-display text-[26px] leading-none font-semibold text-ink">Hisab</span>
-        </header>
 
-        <main className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-          <div className="relative flex h-32 w-32 items-center justify-center" aria-hidden="true">
-            <span className="absolute inset-0 rounded-full bg-brand-soft" />
-            <span className="absolute inset-[10px] rounded-full border border-brand/25" />
-            <span className="absolute inset-[22px] rounded-full bg-surface" />
-            <Fingerprint size={54} weight="duotone" className="relative text-brand-deep" />
-          </div>
-
-          <h1 className="font-display mt-7 text-[42px] leading-[0.95] font-semibold text-ink">Hisab is locked</h1>
-          <p className="mt-3 max-w-[31ch] text-[15px] leading-relaxed text-ink-soft">
-            Touch the fingerprint sensor to open your ledger. Only a fingerprint set up on this phone can unlock it.
-          </p>
-
-          <Button
-            size="lg"
-            className="mt-7 h-14 min-w-[260px] px-8 text-base"
-            onClick={() => void unlock()}
-            disabled={busy}
+      <main className="relative mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-6 text-center">
+        <button
+          type="button"
+          onClick={() => void unlock()}
+          disabled={busy}
+          aria-label="Unlock with fingerprint"
+          className="group relative flex h-44 w-44 items-center justify-center rounded-full outline-none transition active:scale-[0.97] disabled:opacity-80"
+        >
+          <span aria-hidden="true" className={cn("absolute inset-0 rounded-full bg-brand/35", busy && "animate-[pulse-ring_1.6s_ease-out_infinite]")} />
+          <span aria-hidden="true" className={cn("absolute inset-5 rounded-full bg-brand/45", busy && "animate-[pulse-ring_1.6s_ease-out_0.4s_infinite]")} />
+          <span
+            aria-hidden="true"
+            className="relative flex h-24 w-24 items-center justify-center rounded-full bg-cream shadow-[0_18px_40px_-16px_rgba(0,0,0,0.6)] transition group-hover:scale-[1.03]"
           >
-            <Fingerprint size={22} weight="bold" />
-            {busy ? "Waiting for fingerprint…" : "Unlock with fingerprint"}
-          </Button>
+            <Fingerprint size={52} weight="duotone" className="text-brand-deep" />
+          </span>
+        </button>
 
-          {error ? (
-            <p
-              role="alert"
-              className="mt-4 flex max-w-[36ch] items-start gap-2 rounded-2xl bg-expense-soft px-3.5 py-2.5 text-left text-sm leading-snug text-expense"
-            >
-              <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </p>
-          ) : null}
+        <p className="font-display mt-8 text-[26px] leading-none font-semibold text-cream">
+          {busy ? "Check your fingerprint" : "Tap to unlock"}
+        </p>
 
-          <p className="mt-5 text-xs font-semibold text-muted">No PIN. No passcode. No other way in.</p>
-        </main>
+        {error ? (
+          <p
+            role="alert"
+            className="mt-4 flex max-w-[36ch] items-start gap-2 rounded-2xl bg-expense px-3.5 py-2.5 text-left text-sm leading-snug text-white"
+          >
+            <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </p>
+        ) : null}
 
-        <footer className="flex flex-col items-center gap-2 text-center">
+        {unrecognised && !busy ? (
           <button
             type="button"
             onClick={() => setConfirmErase(true)}
-            className="rounded-full px-4 py-2 text-xs font-medium text-muted underline decoration-line-strong underline-offset-4 transition hover:text-ink"
+            className="mt-6 rounded-full px-4 py-2 text-xs font-medium text-cream/50 underline decoration-cream/25 underline-offset-4 transition hover:text-cream"
           >
-            Fingerprint not working? Erase Hisab and start over
+            Fingerprint not working? Erase and start over
           </button>
-          <p className="max-w-[36ch] text-[11px] leading-relaxed text-muted/80">
-            Erasing deletes the ledger on this phone. It does not unlock it.
-          </p>
-        </footer>
-      </div>
+        ) : null}
+      </main>
 
       <ConfirmDialog
         open={confirmErase}

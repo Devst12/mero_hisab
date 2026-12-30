@@ -15,8 +15,15 @@ export function accountBalance(account: Account, transactions: readonly Transact
   return Math.round(balance * 100) / 100;
 }
 
+/** Money you can spend: every account except the hidden Save account. */
 export function totalBalance(state: Pick<FinState, "accounts" | "transactions">): number {
-  return state.accounts.reduce((sum, a) => sum + accountBalance(a, state.transactions), 0);
+  return state.accounts.filter((a) => !a.vault).reduce((sum, a) => sum + accountBalance(a, state.transactions), 0);
+}
+
+/** Balance sitting in the hidden Save account. */
+export function savedBalance(state: Pick<FinState, "accounts" | "transactions">): number {
+  const vault = state.accounts.find((a) => a.vault);
+  return vault ? accountBalance(vault, state.transactions) : 0;
 }
 
 export interface MonthTotals {

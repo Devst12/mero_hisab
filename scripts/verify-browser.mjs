@@ -28,9 +28,11 @@ async function addTx(page, amount, note) {
   await page.getByRole("button", { name: "Add transaction" }).first().click();
   await page.locator("#tx-amount").fill(amount);
   await page.getByRole("radio").first().click();
+  await page.getByRole("button", { name: /Paid from/i }).click();
   await page.locator("#tx-note").fill(note);
-  await page.locator('button[type="submit"][form="tx-form"]').click();
-  await page.locator('form[id="tx-form"]').waitFor({ state: "detached" });
+  await page.locator('button[type="submit"][form="quick-tx-form"]').click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.locator('form[id="quick-tx-form"]').waitFor({ state: "detached" });
 }
 
 /* ------------------------------------------------------------ 1. PWA + offline */
@@ -92,7 +94,7 @@ for (const [path, expect] of [
   ["/budgets", /budgets/i],
   ["/transactions", /activity/i],
   ["/reports", /reports/i],
-  ["/", /total balance/i],
+  ["/", /available to spend/i],
 ]) {
   try {
     await A.page.goto(`${BASE}${path}`, { waitUntil: "load", timeout: 15000 });
@@ -135,6 +137,13 @@ await A.page.waitForTimeout(300);
 const afterAdd = await A.page.locator("body").innerText();
 check(/Dal bhat test/.test(afterAdd), "transaction appears on dashboard after adding");
 check(/Rs\.?\s?450/.test(afterAdd), "dashboard shows the Rs. 450 entry");
+// The expense quietly moved 5% (Rs. 23) into the hidden Save account.
+const savedAfterExpense = await A.page.evaluate(() => {
+  const s = JSON.parse(localStorage.getItem("hisab.v1") ?? "null");
+  const saving = (s?.transactions ?? []).find((t) => t.autoSaveOf);
+  return saving ? { amount: saving.amount, type: saving.type } : null;
+});
+check(savedAfterExpense?.type === "transfer" && savedAfterExpense.amount === 23, "5% of the expense was moved into the hidden Save account", JSON.stringify(savedAfterExpense));
 
 const eye = A.page.getByRole("button", { name: "Hide amounts" }).first();
 await eye.click();
@@ -164,14 +173,17 @@ const B = await newPhone("B");
 await B.page.goto(`${BASE}/sync#c=${codeA}`, { waitUntil: "load" });
 await B.page.getByRole("button", { name: /merge into this phone/i }).waitFor({ timeout: 15000 });
 const previewB = await B.page.locator("body").innerText();
-check(/merging would bring/i.test(previewB) && /1 new transaction/i.test(previewB), "incoming link shows a merge preview", (previewB.match(/Merging would bring[^.]*\./) ?? [""])[0].slice(0, 90));
+check(/merging would bring/i.test(previewB) && new RegExp(`${expectedNew} new transactions?`).test(previewB), "incoming link shows a merge preview", (previewB.match(/Merging would bring[^.]*\./) ?? [""])[0].slice(0, 90));
 check(/^HSB1\./.test(await B.page.locator("#sync-code-in").inputValue()), "incoming code is pre-filled in the receive box");
 check((await B.page.evaluate(() => location.hash)) === "", "sync code is stripped from the address bar after reading");
+// A is the sender's ledger: one expense plus the 5% saving Hisab created for it.
+const aStored = await A.page.evaluate(() => JSON.parse(localStorage.getItem("hisab.v1") ?? "null"));
+const expectedNew = (aStored?.transactions ?? []).length;
 
 await B.page.getByRole("button", { name: /merge into this phone/i }).click();
 await B.page.waitForTimeout(600);
 const bState = await B.page.evaluate(() => JSON.parse(localStorage.getItem("hisab.v1") ?? "null"));
-check(B ? bState?.transactions?.length === 1 && bState.transactions[0].note === "Dal bhat test" : false, "merge imports the transaction into phone B");
+check(B ? bState?.transactions?.some((t) => t.note === "Dal bhat test") && bState.transactions.filter((t) => t.autoSaveOf).length === 1 : false, "merge imports the transaction into phone B");
 
 // Phone B adds its own entry, sends a code back to A.
 await B.page.goto(`${BASE}/`, { waitUntil: "load" });
@@ -191,9 +203,9 @@ const previewA = await A.page.locator("body").innerText();
 check(/1 new transaction/i.test(previewA), "phone A preview shows one new transaction from B", (previewA.match(/Merging would bring[^.]*\./) ?? [""])[0].slice(0, 90));
 await A.page.getByRole("button", { name: /merge into this phone/i }).click();
 await A.page.waitForTimeout(600);
-const aState = await A.page.evaluate(() => JSON.parse(localStorage.getItem("hisab.v1") ?? "null"));
-const notesA = (aState?.transactions ?? []).map((t) => t.note).sort();
-check(notesA.length === 2 && notesA.includes("Didibhai transfer") && notesA.includes("Dal bhat test"), "two-way merge keeps both phones' entries on A", notesA.join(" + "));
+const allA = await A.page.evaluate(() => JSON.parse(localStorage.getItem("hisab.v1") ?? "null"));
+const savedA = (allA?.transactions ?? []).filter((t) => !t.autoSaveOf).map((t) => t.note).sort();
+check(savedA.length === 2 && savedA.includes("Didibhai transfer") && savedA.includes("Dal bhat test"), "two-way merge keeps both phones' entries on A", savedA.join(" + "));
 
 // Merging the same code again should change nothing.
 await A.page.waitForTimeout(500);
@@ -224,7 +236,8 @@ await C.page.getByRole("button", { name: /replace this phone/i }).click();
 await C.page.getByRole("button", { name: /replace ledger/i }).click();
 await C.page.waitForTimeout(600);
 const cState = await C.page.evaluate(() => JSON.parse(localStorage.getItem("hisab.v1") ?? "null"));
-check(cState?.transactions?.length === 1 && cState.transactions[0].note === "Dal bhat test", "replace swaps C's ledger for the code's ledger", `notes: ${(cState?.transactions ?? []).map((t) => t.note).join(", ")}`);
+const cNotes = (cState?.transactions ?? []).filter((t) => !t.autoSaveOf).map((t) => t.note);
+check(cNotes.length === 1 && cNotes[0] === "Dal bhat test", "replace swaps C's ledger for the code's ledger", `notes: ${cNotes.join(", ")}`);
 
 /* ------------------------------------------------------------------ 4. console */
 const allErrors = [...A.errors, ...B.errors, ...C.errors].filter((e) => !/Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/i.test(e));

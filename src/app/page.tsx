@@ -1,15 +1,16 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, CaretRight, Plus, Receipt, Target } from "@phosphor-icons/react";
+import { ArrowCircleUp, ArrowDownLeft, ArrowUpRight, CaretRight, Eye, EyeSlash, GearSix, Plus, Receipt, Target } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Donut } from "@/components/charts";
 import { InstallBanner } from "@/components/install-banner";
 import { MonthNavigator } from "@/components/month-nav";
 import { PageSkeleton } from "@/components/page-header";
-import { TransactionModal } from "@/components/transaction-modal";
+import { openQuickAdd, requestEdit } from "@/components/settings-provider";
 import { TransactionRow } from "@/components/transaction-row";
 import { Button, EmptyState, ProgressBar } from "@/components/ui";
+import { autoSavedOn, dailySourceAccount, spendableAccounts } from "@/lib/autosave";
 import {
   BS_MONTHS_EN,
   bsMonthKeyOf,
@@ -21,38 +22,22 @@ import {
 } from "@/lib/bs";
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
-import { categoryById, monthTotals, sortByDateDesc, spendingByCategory, totalBalance } from "@/lib/selectors";
+import { accountBalance, categoryById, monthTotals, savedBalance, sortByDateDesc, spendingByCategory, totalBalance } from "@/lib/selectors";
 import { useFin } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
 
-const ONBOARDING = [
-  {
-    title: "Record what you spend",
-    body: "Pick a category, amount and account. Transfers between cash, bank and wallets work too.",
-  },
-  {
-    title: "Set a monthly budget",
-    body: "Give each expense category a limit. Budgets repeat every BS month and show what is left.",
-  },
-  {
-    title: "Keep it on your phone",
-    body: "Install Hisab from the More page and use it offline. Send a sync code when you change phones.",
-  },
-];
 
 export default function DashboardPage() {
   const { state, ready, fmt, fmtShort } = useFin();
   const today = todayBs();
   const [ym, setYm] = useState<{ y: number; m: number }>(() => ({ y: today.y, m: today.m }));
-  const [txOpen, setTxOpen] = useState(false);
-  const [editing, setEditing] = useState<Transaction | null>(null);
+  const [showSave, setShowSave] = useState(true);
 
   // The installed app's "Add" shortcut opens /?add=1.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("add") !== "1") return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setTxOpen(true);
     window.history.replaceState(null, "", "/");
+    openQuickAdd(null);
   }, []);
 
   if (!ready) return <PageSkeleton />;
@@ -61,16 +46,24 @@ export default function DashboardPage() {
   const monthName = BS_MONTHS_EN[ym.m - 1];
   const totals = monthTotals(state.transactions, monthKey);
   const total = totalBalance(state);
+  const savedTotal = savedBalance(state);
+  const todayKey = toBsKey(today);
+  const savedToday = autoSavedOn(state, todayKey);
+  const dailySource = dailySourceAccount(state);
+  const dailySourceBalance = dailySource ? accountBalance(dailySource, state.transactions) : 0;
+  const autoSave = state.settings.autoSave;
+  const spendableCount = spendableAccounts(state).length;
   const spend = spendingByCategory(state.transactions, monthKey);
   const isEmpty = state.transactions.length === 0 && state.goals.length === 0;
 
+  // Both add and edit are handled by the sheet owned by the shell, so only one sheet is ever mounted.
   const openNew = () => {
-    setEditing(null);
-    setTxOpen(true);
+    console.log("DBG openNew fired");
+    openQuickAdd(null);
   };
   const openEdit = (tx: Transaction) => {
-    setEditing(tx);
-    setTxOpen(true);
+    console.log("DBG openEdit", tx.id, typeof requestEdit);
+    requestEdit(tx);
   };
 
   const greeting = state.settings.name.trim() ? `Namaste, ${state.settings.name.trim()}` : "Namaste";
@@ -136,7 +129,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-5 border-t border-white/10 pt-4">
-            <p className="text-xs text-cream/55">Total balance across {state.accounts.length} account{state.accounts.length === 1 ? "" : "s"}</p>
+            <p className="text-xs text-cream/55">Available to spend · {spendableCount} account{spendableCount === 1 ? "" : "s"}</p>
             <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
               <p className="tnum font-display text-[42px] leading-none font-semibold tracking-tight sm:text-[50px]">{fmt(total)}</p>
               <div className="flex gap-4 pb-0.5 text-sm">
@@ -163,47 +156,46 @@ export default function DashboardPage() {
       {isEmpty ? (
         <>
           <section className="mt-4 rounded-[28px] border border-line bg-surface p-5 sm:p-6">
-            <h2 className="font-display text-[32px] leading-none font-semibold text-ink">Start with one entry.</h2>
+            <h2 className="font-display text-[32px] leading-none font-semibold text-ink">Add your first expense</h2>
             <p className="mt-2 max-w-[46ch] text-sm leading-relaxed text-ink-soft">
-              Record a spend or some income. It takes about ten seconds, and every date stays in Bikram Sambat.
+              Amount, category, done. A slice of every spend is set aside in your hidden Save account automatically.
             </p>
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-              <Button size="lg" onClick={openNew}>
-                <Plus size={18} weight="bold" /> Add first transaction
-              </Button>
-              <Link
-                href="/accounts"
-                className="inline-flex h-12 items-center justify-center rounded-full border border-line-strong bg-surface px-6 text-[15px] font-semibold text-ink transition hover:bg-surface-2"
-              >
-                Check your accounts
-              </Link>
-            </div>
-            <ol className="mt-6 flex flex-col gap-4 border-t border-line pt-5">
-              {ONBOARDING.map((step, index) => (
-                <li key={step.title} className="flex gap-3">
-                  <span className="font-display flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[17px] font-semibold text-brand">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-ink">{step.title}</span>
-                    <span className="mt-0.5 block text-[13px] leading-relaxed text-ink-soft">{step.body}</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            <Button size="lg" className="mt-5 w-full sm:w-auto" onClick={openNew}>
+              <Plus size={18} weight="bold" /> Add expense
+            </Button>
           </section>
+          <SaveCard
+            savedTotal={savedTotal}
+            savedToday={savedToday}
+            autoSave={autoSave}
+            dailySourceName={dailySource?.name ?? "Cash"}
+            dailySourceBalance={dailySourceBalance}
+            show={showSave}
+            onToggle={() => setShowSave((v) => !v)}
+            fmt={fmt}
+          />
           <div className="mt-4">
             <InstallBanner />
           </div>
-          <TransactionModal open={txOpen} onClose={() => setTxOpen(false)} editing={editing} defaultDate={toBsKey(today)} />
         </>
       ) : (
         <>
+          <SaveCard
+            savedTotal={savedTotal}
+            savedToday={savedToday}
+            autoSave={autoSave}
+            dailySourceName={dailySource?.name ?? "Cash"}
+            dailySourceBalance={dailySourceBalance}
+            show={showSave}
+            onToggle={() => setShowSave((v) => !v)}
+            fmt={fmt}
+          />
+
           <div className="mt-3">
             <InstallBanner />
           </div>
 
-          <section className="mt-6" aria-label={`${monthLabel} summary`}>
+          <section className="mt-4" aria-label={`${monthLabel} summary`}>
             <div className="mb-2.5 flex items-baseline justify-between gap-3">
               <h2 className="font-display text-[26px] leading-none font-semibold text-ink">This month</h2>
               <span className="text-xs font-medium text-muted">{monthLabel}</span>
@@ -394,10 +386,83 @@ export default function DashboardPage() {
               </div>
             )}
           </section>
-
-          <TransactionModal open={txOpen} onClose={() => setTxOpen(false)} editing={editing} defaultDate={toBsKey(today)} />
         </>
       )}
     </div>
+  );
+}
+
+
+function SaveCard({
+  savedTotal,
+  savedToday,
+  autoSave,
+  dailySourceName,
+  dailySourceBalance,
+  show,
+  onToggle,
+  fmt,
+}: {
+  savedTotal: number;
+  savedToday: number;
+  autoSave: ReturnType<typeof useFin>["state"]["settings"]["autoSave"];
+  dailySourceName: string;
+  dailySourceBalance: number;
+  show: boolean;
+  onToggle: () => void;
+  fmt: ReturnType<typeof useFin>["fmt"];
+}) {
+  void dailySourceBalance;
+  const rules: string[] = [];
+  if (autoSave.enabled) {
+    if (autoSave.dailyAmount > 0) rules.push(`${fmt(autoSave.dailyAmount)} a day`);
+    if (autoSave.percent > 0) rules.push(`${autoSave.percent}% of each expense`);
+    if (autoSave.roundUp) rules.push("round-up to Rs. 10");
+  }
+  const ruleText = !autoSave.enabled ? "Auto-save is off" : rules.length > 0 ? rules.join(" · ") : "No rules set";
+
+  return (
+    <section className="mt-4" aria-label="Hidden saving account">
+      <div className="rounded-[28px] border border-line bg-surface p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-marigold-soft text-[#8a5a05]">
+              <ArrowCircleUp size={22} weight="duotone" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">Hidden Save account</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {savedToday > 0 ? `${fmt(savedToday)} saved today` : autoSave.enabled ? "Nothing saved yet today" : "Off"}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-pressed={show}
+            aria-label={show ? "Hide Save balance" : "Show Save balance"}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-soft transition hover:bg-ink/[0.06] hover:text-ink"
+          >
+            {show ? <EyeSlash size={19} /> : <Eye size={19} />}
+          </button>
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <p className="tnum font-display text-[34px] leading-none font-semibold tracking-tight text-ink">
+            {show ? fmt(savedTotal) : "Rs. •••••"}
+          </p>
+          <span className="rounded-full bg-surface-2 px-3 py-1 text-[11px] font-medium text-ink-soft">{ruleText}</span>
+        </div>
+
+        <div className="mt-3 flex items-center justify-between gap-3 text-[12px]">
+          <span className="text-muted">
+            {autoSave.enabled ? (autoSave.dailyAmount > 0 ? `Daily ${fmt(autoSave.dailyAmount)} from ${dailySourceName}` : "From every expense") : "Turn on in Settings"}
+          </span>
+          <Link href="/settings#auto-save" className="inline-flex items-center gap-1 font-semibold text-brand">
+            <GearSix size={14} /> Auto-save
+          </Link>
+        </div>
+      </div>
+    </section>
   );
 }

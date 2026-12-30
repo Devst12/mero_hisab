@@ -1,12 +1,25 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { applyDailySave, autoSavedOn, dailySourceAccount, savingTransferFor, vaultOf } from "./autosave";
+import { toBsKey, todayBs } from "./bs";
 import { emptyState, newId } from "./defaults";
 import { formatNpr, formatNprShort } from "./format";
 import { STORAGE_KEY, loadState, saveState } from "./storage";
-import type { Account, Category, FinState, Goal, Settings, Transaction } from "./types";
+import type { Account, AutoSaveSettings, Category, FinState, Goal, Settings, Transaction } from "./types";
 
 export type TxInput = Omit<Transaction, "id" | "createdAt" | "updatedAt">;
+
+/** A notification raised for something that happened without the user tapping a button. */
+export interface Notice {
+  id: number;
+  kind: "save" | "pass";
+  title: string;
+  body: string;
+  createdAt: number;
+  /** Only for kind === "save": the BS date it is about, so it is never announced twice. */
+  day?: string;
+}
 
 interface FinContextValue {
   state: FinState;
@@ -25,17 +38,51 @@ interface FinContextValue {
   updateGoal(id: string, patch: Partial<Omit<Goal, "id" | "updatedAt">>): void;
   deleteGoal(id: string): void;
   setSettings(patch: Partial<Settings>): void;
+  setAutoSave(patch: Partial<AutoSaveSettings>): void;
   replaceState(next: FinState): void;
   resetAll(): void;
   fmt(n: number, opts?: { sign?: boolean }): string;
   /** Short form (1.2L) that respects the privacy toggle too. */
   fmtShort(n: number): string;
+  /** Latest notifications, newest first. Kept per device in localStorage. */
+  notices: Notice[];
+  unread: number;
+  markNoticesRead(): void;
+  dismissNotice(id: number): void;
 }
 
 const FinContext = createContext<FinContextValue | null>(null);
 
+const NOTICES_KEY = "hisab.notices";
+const NOTICES_SEEN_KEY = "hisab.notices.seen";
+const NOTICES_LIMIT = 30;
+let noticeCounter = 0;
+let noticesLoaded = false;
+
 function tombstone(prev: FinState, id: string, at: number): Record<string, number> {
   return { ...(prev.tombstones ?? {}), [id]: at };
+}
+
+function readNotices(): Notice[] {
+  try {
+    const raw = window.localStorage.getItem(NOTICES_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((n): n is Notice => !!n && typeof n === "object" && typeof (n as Notice).id === "number" && typeof (n as Notice).title === "string")
+      .sort((a, b) => b.createdAt - a.createdAt);
+  } catch {
+    return [];
+  }
+}
+
+function readNoticesSeen(): number {
+  try {
+    const n = Number(window.localStorage.getItem(NOTICES_SEEN_KEY) ?? "0");
+    return Number.isFinite(n) ? n : 0;
+  } catch {
+    return 0;
+  }
 }
 
 export function FinProvider({ children }: { children: ReactNode }) {
@@ -43,6 +90,10 @@ export function FinProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [storageOk, setStorageOk] = useState(true);
   const readyRef = useRef(false);
+  const dailyChecked = useRef(false);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [noticesSeen, setNoticesSeen] = useState(0);
+  const prevSavingCount = useRef<number | null>(null);
 
   // Load once on the client so server-rendered HTML and the first client render match.
   // localStorage cannot be read during prerender, so this hydration has to happen in an effect.
@@ -50,6 +101,8 @@ export function FinProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const stored = loadState();
     if (stored) setState(stored);
+    setNotices(readNotices());
+    setNoticesSeen(readNoticesSeen());
     readyRef.current = true;
     setReady(true);
   }, []);
@@ -60,44 +113,212 @@ export function FinProvider({ children }: { children: ReactNode }) {
     const ok = saveState(state);
     setStorageOk(ok);
   }, [state, ready]);
+
+  // Once per day, when Hisab is opened: move the daily amount into the hidden Save account.
+  // applyDailySave is a no-op when it already ran today or the main account is short.
+  useEffect(() => {
+    if (!ready || dailyChecked.current) return;
+    dailyChecked.current = true;
+    const now = Date.now();
+    const todayKey = toBsKey(todayBs());
+    setState((prev) => {
+      const result = applyDailySave(prev, todayKey, now);
+      return result ? result.state : prev;
+    });
+  }, [ready]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  const pushNotice = useCallback((input: Omit<Notice, "id" | "createdAt">) => {
+    setNotices((prev) => {
+      // A daily-save notification is announced once per BS day; a reminder is not repeated.
+      if (input.day && prev.some((n) => n.kind === "save" && n.day === input.day)) return prev;
+      if (prev[0] && prev[0].kind === input.kind && prev[0].title === input.title && !input.day) return prev;
+      if (!noticesLoaded) {
+        for (const n of prev) noticeCounter = Math.max(noticeCounter, n.id);
+        noticesLoaded = true;
+      }
+      const next: Notice = { ...input, id: ++noticeCounter, createdAt: Date.now() };
+      const list = [next, ...prev].slice(0, NOTICES_LIMIT);
+      try {
+        window.localStorage.setItem(NOTICES_KEY, JSON.stringify(list));
+      } catch {
+        // Storage full or blocked: the in-memory list still works for this session.
+      }
+      return list;
+    });
+  }, []);
+
+  // Notifications: one when today's saving moved into Save, one when an expense starts
+  // carrying its saving transfer, and a reminder at the end of a day when nothing could be saved.
+  const savingCount = state.transactions.reduce((n, t) => n + (t.autoSaveOf ? 1 : 0), 0);
+  // todayBs() reads the clock, which must not run while the page is prerendered: only compute after load.
+  const dayKey = useMemo(() => (ready ? toBsKey(todayBs()) : ""), [ready]);
+  const daySaved = autoSavedOn(state, dayKey);
+  const { dailyAmount, enabled: autoSaveOn } = state.settings.autoSave;
+  const dailySource = dailySourceAccount(state)?.name ?? "Cash";
+  const savingPercent = state.settings.autoSave.percent;
+
+  useEffect(() => {
+    if (!ready) return;
+    const before = prevSavingCount.current;
+    prevSavingCount.current = savingCount;
+    if (before === null || savingCount <= before || savingPercent <= 0) return;
+    const timer = window.setTimeout(
+      () =>
+        pushNotice({
+          kind: "save",
+          title: `Saved ${savingPercent}% of your expense`,
+          body: "That share went straight into your hidden Save account.",
+        }),
+      0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [ready, savingCount, savingPercent, pushNotice]);
+
+  useEffect(() => {
+    if (!ready || !autoSaveOn || dailyAmount < 1 || daySaved < 1) return;
+    const timer = window.setTimeout(
+      () =>
+        pushNotice({
+          kind: "save",
+          title: "Daily saving done",
+          body: `${formatNpr(daySaved)} moved from ${dailySource} to your hidden Save account.`,
+          day: dayKey,
+        }),
+      0,
+    );
+    return () => window.clearTimeout(timer);
+  }, [ready, autoSaveOn, dailyAmount, daySaved, dailySource, dayKey, pushNotice]);
+
+  useEffect(() => {
+    if (!ready || !autoSaveOn || dailyAmount < 1 || daySaved > 0) return;
+    const endOfDay = new Date();
+    endOfDay.setHours(21, 0, 0, 0);
+    const timer = window.setTimeout(
+      () => {
+        pushNotice({
+          kind: "pass",
+          title: "Today's saving did not go through",
+          body: `${dailySource} had less than ${formatNpr(dailyAmount)}. Add money to ${dailySource} and it will still be saved today.`,
+        });
+      },
+      Math.max(0, endOfDay.getTime() - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [ready, autoSaveOn, dailyAmount, daySaved, dailySource, pushNotice]);
+
+  const unread = useMemo(() => notices.reduce((n, item) => n + (item.id > noticesSeen ? 1 : 0), 0), [notices, noticesSeen]);
 
   // Keep other open tabs in sync.
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY) return;
-      const next = loadState();
-      if (next) setState(next);
+      if (event.key === NOTICES_KEY) setNotices(readNotices());
+      if (event.key === STORAGE_KEY) {
+        const next = loadState();
+        if (next) setState(next);
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  const markNoticesRead = useCallback(() => {
+    const latest = ++noticeCounter;
+    setNoticesSeen(latest);
+    try {
+      window.localStorage.setItem(NOTICES_SEEN_KEY, String(latest));
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const dismissNotice = useCallback((id: number) => {
+    setNotices((prev) => {
+      const list = prev.filter((n) => n.id !== id);
+      try {
+        window.localStorage.setItem(NOTICES_KEY, JSON.stringify(list));
+      } catch {
+        // ignore
+      }
+      return list;
+    });
+  }, []);
+
   const addTransaction = useCallback((input: TxInput) => {
     const now = Date.now();
-    setState((prev) => ({
-      ...prev,
-      transactions: [...prev.transactions, { ...input, id: newId("tx"), createdAt: now, updatedAt: now }],
-    }));
+    setState((prev) => {
+      const tx: Transaction = {
+        ...input,
+        id: newId("tx"),
+        createdAt: now,
+        updatedAt: now,
+        autoSaveOf: null,
+        autoDaily: undefined,
+      };
+      const vault = vaultOf(prev);
+      // Every expense quietly moves its saving share into the hidden Save account.
+      const saving = vault ? savingTransferFor(tx, vault.id, prev.settings.autoSave, now) : null;
+      return { ...prev, transactions: saving ? [...prev.transactions, tx, saving] : [...prev.transactions, tx] };
+    });
   }, []);
 
   const updateTransaction = useCallback((id: string, input: TxInput) => {
     const now = Date.now();
-    setState((prev) => ({
-      ...prev,
-      transactions: prev.transactions.map((t) =>
-        t.id === id ? { ...t, ...input, id: t.id, createdAt: t.createdAt, updatedAt: now } : t,
-      ),
-    }));
+    setState((prev) => {
+      const existing = prev.transactions.find((t) => t.id === id);
+      if (!existing) return prev;
+      const updated: Transaction = {
+        ...existing,
+        ...input,
+        id: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        autoSaveOf: input.type === "transfer" ? existing.autoSaveOf ?? null : null,
+        autoDaily: input.type === "transfer" ? existing.autoDaily : undefined,
+      };
+      const vault = vaultOf(prev);
+      const linked = prev.transactions.find((t) => t.autoSaveOf === id);
+      const desired = vault ? savingTransferFor(updated, vault.id, prev.settings.autoSave, now) : null;
+
+      let transactions = prev.transactions.map((t) => (t.id === id ? updated : t));
+      let tombstones = prev.tombstones;
+      if (desired) {
+        if (linked) {
+          // Keep the linked saving in step with the edited expense.
+          transactions = transactions.map((t) =>
+            t.id === linked.id
+              ? {
+                  ...t,
+                  amount: desired.amount,
+                  accountId: desired.accountId,
+                  toAccountId: desired.toAccountId,
+                  date: desired.date,
+                  note: desired.note,
+                  updatedAt: now,
+                }
+              : t,
+          );
+        } else {
+          transactions = [...transactions, desired];
+        }
+      } else if (linked) {
+        transactions = transactions.filter((t) => t.id !== linked.id);
+        tombstones = tombstone(prev, linked.id, now);
+      }
+      return { ...prev, transactions, tombstones };
+    });
   }, []);
 
   const deleteTransaction = useCallback((id: string) => {
     const now = Date.now();
-    setState((prev) => ({
-      ...prev,
-      transactions: prev.transactions.filter((t) => t.id !== id),
-      tombstones: tombstone(prev, id, now),
-    }));
+    setState((prev) => {
+      // Deleting an expense also removes the saving transfer Hisab made for it.
+      const linked = prev.transactions.find((t) => t.autoSaveOf === id);
+      const removed = new Set([id, ...(linked ? [linked.id] : [])]);
+      const tombstones = { ...(prev.tombstones ?? {}) };
+      for (const rid of removed) tombstones[rid] = now;
+      return { ...prev, transactions: prev.transactions.filter((t) => !removed.has(t.id)), tombstones };
+    });
   }, []);
 
   const addAccount = useCallback((input: Omit<Account, "id" | "updatedAt">) => {
@@ -109,7 +330,7 @@ export function FinProvider({ children }: { children: ReactNode }) {
     const now = Date.now();
     setState((prev) => ({
       ...prev,
-      accounts: prev.accounts.map((a) => (a.id === id ? { ...a, ...patch, id: a.id, updatedAt: now } : a)),
+      accounts: prev.accounts.map((a) => (a.id === id ? { ...a, ...patch, id: a.id, vault: a.vault, updatedAt: now } : a)),
     }));
   }, []);
 
@@ -117,6 +338,7 @@ export function FinProvider({ children }: { children: ReactNode }) {
     let removed = false;
     const now = Date.now();
     setState((prev) => {
+      if (prev.accounts.find((a) => a.id === id)?.vault) return prev;
       const used = prev.transactions.some((t) => t.accountId === id || t.toAccountId === id);
       if (used) return prev;
       removed = true;
@@ -184,6 +406,15 @@ export function FinProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setAutoSave = useCallback((patch: Partial<AutoSaveSettings>) => {
+    const now = Date.now();
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, autoSave: { ...prev.settings.autoSave, ...patch } },
+      settingsUpdatedAt: now,
+    }));
+  }, []);
+
   const replaceState = useCallback((next: FinState) => setState(next), []);
 
   const resetAll = useCallback(() => {
@@ -196,7 +427,15 @@ export function FinProvider({ children }: { children: ReactNode }) {
       for (const item of [...prev.accounts, ...prev.categories, ...prev.transactions, ...prev.goals]) {
         if (!freshIds.has(item.id)) tombstones[item.id] = now;
       }
-      return { ...fresh, settings: { ...fresh.settings, name: prev.settings.name, hideAmounts: prev.settings.hideAmounts }, tombstones };
+      return {
+        ...fresh,
+        settings: {
+          ...fresh.settings,
+          name: prev.settings.name || fresh.settings.name,
+          hideAmounts: prev.settings.hideAmounts,
+        },
+        tombstones,
+      };
     });
   }, []);
 
@@ -228,10 +467,15 @@ export function FinProvider({ children }: { children: ReactNode }) {
       updateGoal,
       deleteGoal,
       setSettings,
+      setAutoSave,
       replaceState,
       resetAll,
       fmt,
       fmtShort,
+      notices,
+      unread,
+      markNoticesRead,
+      dismissNotice,
     }),
     [
       state,
@@ -250,10 +494,15 @@ export function FinProvider({ children }: { children: ReactNode }) {
       updateGoal,
       deleteGoal,
       setSettings,
+      setAutoSave,
       replaceState,
       resetAll,
       fmt,
       fmtShort,
+      notices,
+      unread,
+      markNoticesRead,
+      dismissNotice,
     ],
   );
 

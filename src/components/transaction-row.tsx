@@ -2,11 +2,13 @@
 
 import { ArrowsLeftRight, PencilSimple, Trash } from "@phosphor-icons/react";
 import { formatBsDayMonth } from "@/lib/bs";
+import { isAutoSaving } from "@/lib/autosave";
 import { cn } from "@/lib/cn";
 import { categoryById } from "@/lib/selectors";
 import { useFin } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
 import { CategoryIcon } from "./category-icon";
+import { requestEdit } from "./settings-provider";
 import { IconButton } from "./ui";
 
 export function TransactionRow({
@@ -23,14 +25,20 @@ export function TransactionRow({
   hideDate?: boolean;
 }) {
   const { state, fmt } = useFin();
+  const editInSheet = () => {
+    if (!onEdit) return;
+    requestEdit(tx);
+  };
   const category = categoryById(state.categories, tx.categoryId);
   const account = state.accounts.find((a) => a.id === tx.accountId);
   const toAccount = state.accounts.find((a) => a.id === tx.toAccountId);
 
-  const title = tx.type === "transfer" ? "Transfer" : (category?.name ?? "Uncategorised");
+  const auto = isAutoSaving(tx);
+  const title = auto ? tx.note || "Auto-saved" : tx.type === "transfer" ? "Transfer" : (category?.name ?? "Uncategorised");
   const color = tx.type === "transfer" ? "#2F4F8F" : (category?.color ?? "#4B5A55");
-  const meta =
-    tx.type === "transfer"
+  const meta = auto
+    ? `${account?.name ?? "—"} to ${toAccount?.name ?? "Save"}${tx.autoDaily ? " · daily" : " · from an expense"}`
+    : tx.type === "transfer"
       ? `${account?.name ?? "—"} to ${toAccount?.name ?? "—"}${tx.note ? `, ${tx.note}` : ""}`
       : `${account?.name ?? "—"}${tx.note ? `, ${tx.note}` : ""}`;
 
@@ -62,7 +70,7 @@ export function TransactionRow({
       {onEdit ? (
         <button
           type="button"
-          onClick={() => onEdit(tx)}
+          onClick={editInSheet}
           className="flex min-w-0 flex-1 items-center rounded-2xl px-1 py-2.5 text-left transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           aria-label={`Edit ${title} of ${fmt(tx.amount)} on ${formatBsDayMonth(tx.date)}`}
         >
@@ -75,7 +83,7 @@ export function TransactionRow({
         <span className="flex shrink-0 items-center gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
           {onEdit ? (
             <span className="hidden sm:inline-flex">
-              <IconButton label="Edit transaction" onClick={() => onEdit(tx)}>
+              <IconButton label="Edit transaction" onClick={editInSheet}>
                 <PencilSimple size={16} />
               </IconButton>
             </span>

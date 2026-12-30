@@ -66,6 +66,16 @@ export default function GoalsPage() {
     setContributionError(null);
   }, [contributing]);
 
+  // /goals?add=120 prefills that amount once there is a goal to put it in.
+  useEffect(() => {
+    if (!ready || state.goals.length === 0) return;
+    const add = Number(new URLSearchParams(window.location.search).get("add"));
+    if (!Number.isFinite(add) || add <= 0) return;
+    window.history.replaceState(null, "", "/goals");
+    setContribution(String(add));
+    setContributing([...state.goals].sort((a, b) => a.saved / Math.max(a.target, 1) - b.saved / Math.max(b.target, 1))[0]);
+  }, [ready, state.goals]);
+
   if (!ready) return <PageSkeleton />;
 
   const openNew = () => {

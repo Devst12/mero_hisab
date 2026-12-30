@@ -1,3 +1,4 @@
+import { ensureVault } from "./defaults";
 import { parseState } from "./storage";
 import type { FinState } from "./types";
 
@@ -254,7 +255,7 @@ export function mergeStates(local: FinState, remote: FinState): FinState {
     tombstones[id] = Math.max(tombstones[id] ?? 0, at);
   }
 
-  const accounts = mergeCollection(local.accounts, remote.accounts, tombstones);
+  const accounts = ensureVault(mergeCollection(local.accounts, remote.accounts, tombstones));
   const categories = mergeCollection(local.categories, remote.categories, tombstones);
   const goals = mergeCollection(local.goals, remote.goals, tombstones);
   const mergedTransactions = mergeCollection(local.transactions, remote.transactions, tombstones);
@@ -280,6 +281,7 @@ export function mergeStates(local: FinState, remote: FinState): FinState {
     settings: {
       name: chosenSettings.name,
       nepaliNumerals: chosenSettings.nepaliNumerals,
+      autoSave: chosenSettings.autoSave,
       // Privacy is a property of the phone in your hand, not of the ledger.
       hideAmounts: local.settings.hideAmounts,
     },

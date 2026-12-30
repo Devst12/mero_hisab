@@ -21,6 +21,7 @@ import { useAppLock } from "@/components/app-lock";
 import { PageHeader, PageSkeleton } from "@/components/page-header";
 import { usePwa } from "@/components/pwa";
 import { Button } from "@/components/ui";
+import { spendableAccounts } from "@/lib/autosave";
 import { totalBalance } from "@/lib/selectors";
 import { useFin } from "@/lib/store";
 
@@ -69,6 +70,7 @@ export default function MorePage() {
   if (!ready) return <PageSkeleton />;
 
   const total = totalBalance(state);
+  const spendableCount = spendableAccounts(state).length;
   const totalBudget = state.categories.filter((c) => c.type === "expense").reduce((sum, c) => sum + (c.budget ?? 0), 0);
 
   return (
@@ -150,7 +152,7 @@ export default function MorePage() {
           href="/accounts"
           icon={Wallet}
           title="Accounts"
-          subtitle={`${state.accounts.length} account${state.accounts.length === 1 ? "" : "s"}, ${fmt(total)} in total`}
+          subtitle={`${spendableCount} account${spendableCount === 1 ? "" : "s"}, ${fmt(total)} to spend · hidden Save kept separate`}
         />
         <Row
           href="/goals"

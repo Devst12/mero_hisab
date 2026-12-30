@@ -1,5 +1,5 @@
 /* Hisab service worker: keeps the ledger shell available without a network. */
-const VERSION = "hisab-v4";
+const VERSION = "hisab-v5";
 const RSC_CACHE = `${VERSION}-rsc`;
 const ROUTES = [
   "/",

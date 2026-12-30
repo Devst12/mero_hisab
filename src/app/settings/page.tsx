@@ -4,6 +4,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 
 import {
+  ArrowCircleUp,
   ArrowsClockwise,
   CalendarBlank,
   DeviceMobile,
@@ -25,6 +26,8 @@ import { PageHeader, PageSkeleton } from "@/components/page-header";
 import { useToast } from "@/components/toast";
 import { Button, Card, CardHeader, ConfirmDialog, Field, IconButton, Modal, inputClass } from "@/components/ui";
 import { platformAuthenticatorAvailable } from "@/lib/applock";
+import { describeAutoSave } from "@/lib/autosave";
+import { formatNpr } from "@/lib/format";
 import { adToBs, formatBs, formatBsNepali, todayBs, toBsKey } from "@/lib/bs";
 import { cn } from "@/lib/cn";
 import { downloadFile, parseState, stateToCsv, stateToJson } from "@/lib/storage";
@@ -67,7 +70,7 @@ function Switch({
 }
 
 export default function SettingsPage() {
-  const { state, ready, storageOk, setSettings, addCategory, updateCategory, deleteCategory, replaceState, resetAll } = useFin();
+  const { state, ready, storageOk, setSettings, setAutoSave, addCategory, updateCategory, deleteCategory, replaceState, resetAll } = useFin();
   const { toast } = useToast();
   const today = todayBs();
 
@@ -89,6 +92,39 @@ export default function SettingsPage() {
   // Fingerprint lock
   const lock = useAppLock();
   const [lockSupported, setLockSupported] = useState<boolean | null>(null);
+
+  // Auto-save inputs are drafts until the user edits them; they save on blur/Enter or with the button.
+  const [dailyDraft, setDailyDraft] = useState<string | null>(null);
+  const [percentDraft, setPercentDraft] = useState<string | null>(null);
+
+  const autoSave = state.settings.autoSave;
+  const dailyValue = dailyDraft ?? String(autoSave.dailyAmount);
+  const percentValue = percentDraft ?? String(autoSave.percent);
+
+  const commitDaily = () => {
+    if (dailyDraft === null) return;
+    const n = Math.round(Number(dailyDraft.replace(/[,\s]/g, "")));
+    setDailyDraft(null);
+    if (!Number.isFinite(n) || n < 0) {
+      toast("Enter a daily amount of 0 or more", "error");
+      return;
+    }
+    setAutoSave({ dailyAmount: Math.min(100_000_000, n) });
+    toast(n > 0 ? `Daily saving set to ${formatNpr(n)}` : "Daily saving turned off");
+  };
+
+  const commitPercent = () => {
+    if (percentDraft === null) return;
+    const n = Number(percentDraft.replace(/[,\s]/g, ""));
+    setPercentDraft(null);
+    if (!Number.isFinite(n) || n < 0 || n > 100) {
+      toast("Enter a percent between 0 and 100", "error");
+      return;
+    }
+    const rounded = Math.round(n * 100) / 100;
+    setAutoSave({ percent: rounded });
+    toast(rounded > 0 ? `Saving ${rounded}% of every expense` : "Expense saving turned off");
+  };
 
   useEffect(() => {
     if (!catOpen) return;
@@ -213,7 +249,7 @@ export default function SettingsPage() {
 
   return (
     <div className="animate-fade">
-      <PageHeader title="Settings" subtitle="Your name, how amounts are shown, categories, and a backup of everything." />
+      <PageHeader title="Settings" subtitle="Auto-save, fingerprint lock, your name, categories, and a backup of everything." />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -240,7 +276,7 @@ export default function SettingsPage() {
               checked={state.settings.hideAmounts}
               onChange={(v) => setSettings({ hideAmounts: v })}
               label="Hide amounts"
-              description="Replaces every rupee figure with dots — handy when someone is looking over your shoulder. Toggle any time from the eye icon in the header."
+              description="Replaces every rupee figure with dots — handy when someone is looking over your shoulder. The hidden Save account has its own eye button on the Home and Accounts pages."
             />
             <Switch
               checked={state.settings.nepaliNumerals}
@@ -248,6 +284,94 @@ export default function SettingsPage() {
               label="Nepali numerals"
               description="Show Devanagari digits for the BS date in the header (१५ पुष २०८३). Amounts stay in 0–9."
             />
+          </div>
+        </Card>
+
+        <Card id="auto-save" className="scroll-mt-24 lg:col-span-2">
+          <CardHeader
+            title="Auto-save"
+            subtitle="Set money aside without lifting a finger. Everything saved goes to a hidden Save account, out of your spendable total."
+            action={
+              <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand-soft px-3 text-xs font-semibold text-brand-deep">
+                <ArrowCircleUp size={14} weight="fill" /> {describeAutoSave(autoSave)}
+              </span>
+            }
+          />
+          <div className="px-5 pb-5 pt-2">
+            <div className="flex flex-col gap-1">
+              <Switch
+                checked={autoSave.enabled}
+                onChange={(v) => setAutoSave({ enabled: v })}
+                label="Automatic saving is on"
+                description="The master switch for everything below. Turning it off stops both the daily saving and the saving from expenses."
+              />
+              <div className={cn("flex flex-col gap-1 transition-opacity", !autoSave.enabled && "pointer-events-none opacity-45")}>
+                <div className="flex flex-col gap-3 rounded-2xl bg-surface-2/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink">Save a fixed amount every day</p>
+                    <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">
+                      Moves this much from your main account into Save once a day, the first time you open Hisab. Never twice a day, and if your
+                      account is short nothing happens — you get a reminder instead.
+                    </p>
+                  </div>
+                  <div className="relative w-full shrink-0 sm:w-36">
+                    <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm font-medium text-muted">Rs.</span>
+                    <input
+                      id="auto-daily"
+                      aria-label="Daily saving amount"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={dailyValue}
+                      disabled={!autoSave.enabled}
+                      onChange={(e) => setDailyDraft(e.target.value)}
+                      onBlur={commitDaily}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                      }}
+                      className={cn(inputClass, "tnum h-11 pl-10 text-base font-semibold")}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3 rounded-2xl bg-surface-2/70 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-ink">Save a percent of every expense</p>
+                    <p className="mt-0.5 text-[13px] leading-relaxed text-ink-soft">
+                      When you record a spend, that share moves from the same account into Save as its own transfer. Edit or delete the spend and
+                      its saving follows.
+                    </p>
+                  </div>
+                  <div className="relative w-full shrink-0 sm:w-36">
+                    <input
+                      id="auto-percent"
+                      aria-label="Percent of each expense"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      value={percentValue}
+                      disabled={!autoSave.enabled}
+                      onChange={(e) => setPercentDraft(e.target.value)}
+                      onBlur={commitPercent}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                      }}
+                      className={cn(inputClass, "tnum h-11 pr-9 text-base font-semibold")}
+                    />
+                    <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-medium text-muted">%</span>
+                  </div>
+                </div>
+
+                <Switch
+                  checked={autoSave.roundUp}
+                  onChange={(v) => setAutoSave({ roundUp: v })}
+                  label="Round every expense up to the next Rs. 10"
+                  description="The difference is saved too. A Rs. 237 expense saves the round-up of Rs. 3 on top of the percent."
+                />
+              </div>
+            </div>
+            <p className="mt-3 rounded-2xl bg-marigold-soft px-3.5 py-2.5 text-[12px] leading-relaxed text-warn">
+              The Save account is hidden from your balance and account list. To take money back out, record a Transfer from Save to one of your
+              accounts.
+            </p>
           </div>
         </Card>
 
@@ -273,9 +397,8 @@ export default function SettingsPage() {
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink">Fingerprint lock is on</p>
                     <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-ink-soft">
-                      Set up on this device ({lock.config.deviceLabel}) on {enrolledOn}. Hisab asks for a fingerprint when it
-                      opens, after a reload, and when it comes back after a minute in the background. There is no PIN or
-                      passcode inside Hisab.
+                      Set up on this device ({lock.config.deviceLabel}) on {enrolledOn}. Hisab asks for your fingerprint on
+                      every refresh and reopen. There is no PIN or passcode inside Hisab.
                     </p>
                   </div>
                 </div>
