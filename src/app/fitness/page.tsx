@@ -54,7 +54,7 @@ export default function FitnessPage() {
   };
 
   const logMissed = () => {
-    if (settings.amount > 0) {
+    if (settings.penaltyAmount > 0) {
       setPenaltyOpen(true);
       return;
     }
@@ -80,7 +80,7 @@ export default function FitnessPage() {
     const sessionId = addFitnessSession({ date: todayKey, period, focus, minutes: 0, missed: true });
     addTransaction({
       type: "expense",
-      amount: settings.amount,
+      amount: settings.penaltyAmount,
       categoryId: category.id,
       accountId: activeAccount.id,
       toAccountId: null,
@@ -88,11 +88,11 @@ export default function FitnessPage() {
       note: "Fitness missed-session penalty",
       fitnessSessionId: sessionId,
     });
-    toast(`${fmt(settings.amount)} penalty recorded in Hisab`);
+    toast(`${fmt(settings.penaltyAmount)} penalty recorded in Hisab`);
   };
 
   const claimReward = () => {
-    if (!nextMilestone || settings.amount <= 0) return;
+    if (!nextMilestone || settings.rewardAmount <= 0) return;
     if (!activeAccount) {
       toast("Add a spendable account before claiming a reward", "error");
       return;
@@ -104,7 +104,7 @@ export default function FitnessPage() {
     }
     addTransaction({
       type: "income",
-      amount: settings.amount,
+      amount: settings.rewardAmount,
       categoryId: category.id,
       accountId: activeAccount.id,
       toAccountId: null,
@@ -112,7 +112,7 @@ export default function FitnessPage() {
       note: `Fitness milestone · ${nextMilestone} workouts`,
       fitnessMilestone: nextMilestone,
     });
-    toast(`${fmt(settings.amount)} reward added to Hisab`);
+    toast(`${fmt(settings.rewardAmount)} reward added to Hisab`);
   };
 
   return (
@@ -132,7 +132,7 @@ export default function FitnessPage() {
         </Card>
         <Card className="p-5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Next reward</p>
-          <p className="font-display mt-2 text-4xl font-semibold leading-none text-brand">{fmt(settings.amount)}</p>
+          <p className="font-display mt-2 text-4xl font-semibold leading-none text-brand">{fmt(settings.rewardAmount)}</p>
           <p className="mt-2 text-sm text-ink-soft">{nextMilestone ? `at ${nextMilestone} completed workouts` : `at ${Math.floor(workouts.length / settings.milestoneEvery + 1) * settings.milestoneEvery} completed workouts`}</p>
         </Card>
       </section>
@@ -174,13 +174,13 @@ export default function FitnessPage() {
         </div>
       </Card>
 
-      {nextMilestone && settings.amount > 0 ? (
+      {nextMilestone && settings.rewardAmount > 0 ? (
         <section className="mt-4 flex flex-col gap-3 rounded-[26px] border border-brand/15 bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
           <div className="flex items-start gap-3">
             <Trophy size={22} weight="fill" className="mt-0.5 shrink-0 text-brand" />
             <div><h2 className="font-semibold text-ink">Milestone reached</h2><p className="mt-0.5 text-sm text-ink-soft">You completed {nextMilestone} workouts. Add the reward to your Hisab income.</p></div>
           </div>
-          <Button onClick={claimReward} disabled={settings.amount <= 0}><Plus size={16} weight="bold" /> Claim {fmt(settings.amount)}</Button>
+          <Button onClick={claimReward} disabled={settings.rewardAmount <= 0}><Plus size={16} weight="bold" /> Claim {fmt(settings.rewardAmount)}</Button>
         </section>
       ) : null}
 
@@ -213,17 +213,18 @@ export default function FitnessPage() {
         <Card>
           <CardHeader title="Fitness and Hisab" subtitle="Rewards and confirmed penalties become normal ledger entries." />
           <div className="flex flex-col gap-3 px-5 pb-5 pt-4">
-            <div className="flex items-center justify-between rounded-2xl bg-brand-soft px-4 py-3"><span className="flex items-center gap-2 text-sm font-semibold text-brand-deep"><ArrowDown size={17} /> Milestone reward</span><span className="tnum font-semibold text-brand-deep">{fmt(settings.amount)}</span></div>
-            <div className="flex items-center justify-between rounded-2xl bg-expense-soft px-4 py-3"><span className="flex items-center gap-2 text-sm font-semibold text-expense"><ArrowUp size={17} /> Missed-session penalty</span><span className="tnum font-semibold text-expense">{fmt(settings.amount)}</span></div>
+            <div className="flex items-center justify-between rounded-2xl bg-brand-soft px-4 py-3"><span className="flex items-center gap-2 text-sm font-semibold text-brand-deep"><ArrowDown size={17} /> Milestone reward</span><span className="tnum font-semibold text-brand-deep">{fmt(settings.rewardAmount)}</span></div>
+            <div className="flex items-center justify-between rounded-2xl bg-expense-soft px-4 py-3"><span className="flex items-center gap-2 text-sm font-semibold text-expense"><ArrowUp size={17} /> Missed-session penalty</span><span className="tnum font-semibold text-expense">{fmt(settings.penaltyAmount)}</span></div>
             <p className="text-xs leading-relaxed text-muted">A penalty is only added after you tap Log missed and confirm it. Nothing is sent to a bank or charged outside this ledger.</p>
             <div className="mt-1 rounded-2xl border border-line bg-surface-2/60 p-4">
               <h3 className="text-sm font-semibold text-ink">Your targets</h3>
-              <div className="mt-3 grid grid-cols-3 gap-3">
+              <div className="mt-3 grid grid-cols-2 gap-3">
                 <Field label="Workouts / week"><input aria-label="Weekly workout target" type="number" min={1} max={14} value={settings.weeklyTarget} onChange={(event) => setFitnessSettings({ weeklyTarget: Math.min(14, Math.max(1, Number(event.target.value) || 1)) })} className={inputClass} /></Field>
                 <Field label="Milestone"><input aria-label="Workouts per reward milestone" type="number" min={1} max={100} value={settings.milestoneEvery} onChange={(event) => setFitnessSettings({ milestoneEvery: Math.min(100, Math.max(1, Number(event.target.value) || 1)) })} className={inputClass} /></Field>
-                <Field label="Rs. each"><input aria-label="Fitness reward and penalty amount" type="number" min={0} max={1000000} value={settings.amount} onChange={(event) => setFitnessSettings({ amount: Math.min(1000000, Math.max(0, Number(event.target.value) || 0)) })} className={inputClass} /></Field>
+                <Field label="Reward (Rs.)"><input aria-label="Fitness reward amount" type="number" min={0} max={1000000} value={settings.rewardAmount} onChange={(event) => setFitnessSettings({ rewardAmount: Math.min(1000000, Math.max(0, Number(event.target.value) || 0)) })} className={inputClass} /></Field>
+                <Field label="Penalty (Rs.)"><input aria-label="Fitness penalty amount" type="number" min={0} max={1000000} value={settings.penaltyAmount} onChange={(event) => setFitnessSettings({ penaltyAmount: Math.min(1000000, Math.max(0, Number(event.target.value) || 0)) })} className={inputClass} /></Field>
               </div>
-              <p className="mt-2 text-xs text-muted">Rewards and penalties use the same amount. Set Rs. 0 to turn money tracking off.</p>
+            <p className="mt-2 text-xs text-muted">Set either value to Rs. 0 to turn that ledger entry off.</p>
             </div>
             <a className="text-xs font-semibold text-brand underline underline-offset-2" href="https://www.who.int/initiatives/behealthy/physical-activity" target="_blank" rel="noreferrer">WHO activity guidance</a>
           </div>
@@ -245,7 +246,7 @@ export default function FitnessPage() {
           </>
         }
       >
-        <p className="text-sm leading-relaxed text-ink-soft">You can log the miss by itself, or add a {fmt(settings.amount)} expense to your Hisab account. The penalty stays in this ledger and is never charged outside it.</p>
+        <p className="text-sm leading-relaxed text-ink-soft">You can log the miss by itself, or add a {fmt(settings.penaltyAmount)} expense to your Hisab account. The penalty stays in this ledger and is never charged outside it.</p>
       </Modal>
     </div>
   );

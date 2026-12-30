@@ -52,7 +52,7 @@ export function defaultAutoSave(): AutoSaveSettings {
 }
 
 export function defaultFitnessSettings(): FitnessSettings {
-  return { weeklyTarget: 3, milestoneEvery: 5, amount: 50 };
+  return { weeklyTarget: 3, milestoneEvery: 5, rewardAmount: 50, penaltyAmount: 50 };
 }
 
 /** Guarantees the hidden Save account exists (older ledgers and imports may not have one). */

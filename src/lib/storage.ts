@@ -113,7 +113,8 @@ function parseFitnessSettings(raw: unknown) {
   return {
     weeklyTarget: clamped(raw.weeklyTarget, 1, 14, base.weeklyTarget),
     milestoneEvery: clamped(raw.milestoneEvery, 1, 100, base.milestoneEvery),
-    amount: clamped(raw.amount, 0, 1_000_000, base.amount),
+    rewardAmount: clamped(raw.rewardAmount ?? raw.amount, 0, 1_000_000, base.rewardAmount),
+    penaltyAmount: clamped(raw.penaltyAmount ?? raw.amount, 0, 1_000_000, base.penaltyAmount),
   };
 }
 

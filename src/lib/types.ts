@@ -69,8 +69,9 @@ export interface FitnessSession extends Syncable {
 export interface FitnessSettings {
   weeklyTarget: number;
   milestoneEvery: number;
-  /** Equal reward and penalty value, both user-configurable. */
-  amount: number;
+  /** User-configurable ledger values; reward and penalty are independent. */
+  rewardAmount: number;
+  penaltyAmount: number;
 }
 
 export interface Goal extends Syncable {

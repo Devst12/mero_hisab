@@ -157,7 +157,7 @@ export default function DashboardPage() {
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Activity size={22} /></span>
           <div className="min-w-0">
             <h2 className="font-display text-xl font-semibold leading-tight text-ink">Fitness + money</h2>
-            <p className="mt-0.5 text-sm text-ink-soft">{workoutsThisWeek(state.fitnessSessions ?? [], todayKey).length} of {state.fitnessSettings.weeklyTarget} workouts this week · {fmt(state.fitnessSettings.amount)} milestone reward</p>
+            <p className="mt-0.5 text-sm text-ink-soft">{workoutsThisWeek(state.fitnessSessions ?? [], todayKey).length} of {state.fitnessSettings.weeklyTarget} workouts this week · {fmt(state.fitnessSettings.rewardAmount)} milestone reward</p>
           </div>
         </div>
         <Link href="/fitness" className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-soft px-5 text-sm font-semibold text-brand-deep">Open fitness</Link>
