@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowDown, ArrowUp, Check, Clock, Moon, Plus, Sun, Trophy } from "@phosphor-icons/react";
+import { Pulse, ArrowDown, ArrowUp, Check, Clock, Moon, Plus, Sun, Trophy } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 import { PageHeader, PageSkeleton } from "@/components/page-header";
@@ -140,7 +140,7 @@ export default function FitnessPage() {
       <Card className="mt-4 overflow-hidden">
         <div className="bg-sidebar px-5 py-5 text-cream sm:px-6">
           <div className="flex items-start gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10"><Activity size={22} /></span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10"><Pulse size={22} /></span>
             <div>
               <h2 className="font-display text-2xl font-semibold leading-none">Today&apos;s training</h2>
               <p className="mt-1 text-sm text-cream/65">{formatBsKey(todayKey)}</p>

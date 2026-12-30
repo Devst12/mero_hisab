@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowCircleUp, ArrowDownLeft, ArrowUpRight, CaretRight, Eye, EyeSlash, GearSix, Plus, Receipt, Target } from "@phosphor-icons/react";
+import { Pulse, ArrowCircleUp, ArrowDownLeft, ArrowUpRight, CaretRight, Eye, EyeSlash, GearSix, Plus, Receipt, Target } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Donut } from "@/components/charts";
@@ -154,7 +154,7 @@ export default function DashboardPage() {
 
       <section className="mt-4 flex flex-col gap-3 rounded-[26px] border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5" aria-label="Fitness and money overview">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Activity size={22} /></span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand"><Pulse size={22} /></span>
           <div className="min-w-0">
             <h2 className="font-display text-xl font-semibold leading-tight text-ink">Fitness + money</h2>
             <p className="mt-0.5 text-sm text-ink-soft">{workoutsThisWeek(state.fitnessSessions ?? [], todayKey).length} of {state.fitnessSettings.weeklyTarget} workouts this week · {fmt(state.fitnessSettings.rewardAmount)} milestone reward</p>

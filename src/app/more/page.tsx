@@ -2,7 +2,7 @@
 
 import {
   ArrowsClockwise,
-  Activity,
+  Pulse,
   CaretRight,
   ChartLineUp,
   CheckCircle,
@@ -149,7 +149,7 @@ export default function MorePage() {
 
       <h2 className="mt-7 mb-2.5 px-1 font-display text-[26px] leading-none font-semibold text-ink">Your money</h2>
       <div className="divide-y divide-line rounded-[28px] border border-line bg-surface px-1.5">
-        <Row href="/fitness" icon={Activity} title="Fitness" subtitle="Day and night workouts, milestones, and linked Hisab rewards" />
+        <Row href="/fitness" icon={Pulse} title="Fitness" subtitle="Day and night workouts, milestones, and linked Hisab rewards" />
         <Row
           href="/accounts"
           icon={Wallet}

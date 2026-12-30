@@ -3,7 +3,7 @@
 import {
   ArrowCircleUp,
   ArrowsClockwise,
-  Activity,
+  Pulse,
   Bell,
   BellRinging,
   ChartLineUp,
@@ -45,7 +45,7 @@ interface NavItem {
 const SIDEBAR_NAV: NavItem[] = [
   { href: "/", label: "Home", icon: House },
   { href: "/transactions", label: "Activity", icon: List },
-  { href: "/fitness", label: "Fitness", icon: Activity },
+  { href: "/fitness", label: "Fitness", icon: Pulse },
   { href: "/accounts", label: "Accounts", icon: Wallet },
   { href: "/budgets", label: "Budgets", icon: Target },
   { href: "/goals", label: "Goals", icon: Flag },
@@ -344,31 +344,27 @@ function Shell({ children }: { children: ReactNode }) {
             </button>
             <span className="mt-0.5 text-[11px] font-semibold text-ink-soft">Add</span>
           </div>
-          <BottomTab href="/fitness" label="Fitness" icon={Activity} active={isActive(pathname, "/fitness")} />
+          <BottomTab href="/fitness" label="Fitness" icon={Pulse} active={isActive(pathname, "/fitness")} />
           <BottomTab href="/more" label="More" icon={DotsThreeOutline} active={moreActive} />
         </div>
         <div className="h-[var(--safe-bottom)]" />
       </nav>
 
       {/* Only mount the ledger UI and its panels once unlocked. */}
-      {unlocked ? (
-        <>
-          <QuickAddSheet
-            open={addOpen}
-            editing={editing}
-            onClose={() => {
-              setAddOpen(false);
-              setEditing(null);
-            }}
-          />
-          <NotificationsPanel
-            open={noticesOpen}
-            onClose={() => setNoticesOpen(false)}
-            notices={notices}
-            onDismiss={dismissNotice}
-          />
-        </>
-      ) : null}
+      <QuickAddSheet
+        open={addOpen}
+        editing={editing}
+        onClose={() => {
+          setAddOpen(false);
+          setEditing(null);
+        }}
+      />
+      <NotificationsPanel
+        open={noticesOpen}
+        onClose={() => setNoticesOpen(false)}
+        notices={notices}
+        onDismiss={dismissNotice}
+      />
     </div>
   );
 }
